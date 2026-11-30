@@ -99,6 +99,11 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
           </button>
           ${abierto && html`<ul class="detalle">
             ${v.avisos.map((a) => html`<li class="fila"><span class="nota-alerta">⚠️ ${a}</span></li>`)}
+            ${g.id && g.falta > 0 && html`<li class="fila fila-minimo">
+              <span class="fila-txt"><span class="fila-tit">Pago para no generar intereses</span><span class="fila-sub">Lo que viene en tu estado de cuenta; si es menor al total, el resto puede esperar.</span></span>
+              <input class="monto-input" type="number" inputmode="decimal" placeholder=${String(Math.round(g.total))} value=${g.minimo ?? ''} aria-label="Pago para no generar intereses"
+                onChange=${(e) => editarConfig((c) => { const v = e.target.value === '' ? null : Number(e.target.value); c.pagosMinimos = c.pagosMinimos || {}; c.pagosMinimos[t] = { ...(c.pagosMinimos[t] || {}) }; if (v) c.pagosMinimos[t][g.id] = v; else delete c.pagosMinimos[t][g.id]; })} />
+            </li>`}
             ${g.id && g.sinPlan > 0 && html`<li class="fila"><button class="btn btn-primario btn-ancho" onClick=${() => setPagar(g)}>Pagar o programar ${g.nombre} · ${dinero(g.sinPlan)}</button></li>`}
             ${g.programados.map((p) => {
               const mov = movs.find((x) => x.id === p.id);

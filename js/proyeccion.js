@@ -212,7 +212,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
 }
 
 // Agrupa lo que se paga de tarjetas en un mes, tarjeta por tarjeta.
-function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = []) {
+function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = [], mesGrupos = null) {
   const grupos = new Map();
   const grupo = (id) => {
     if (!grupos.has(id)) {
@@ -243,7 +243,9 @@ function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = [])
     g.programados.push(p);
     g.programado += p.monto;
   }
+  const minimos = ((config.pagosMinimos || {})[mesGrupos] || {});
   for (const g of grupos.values()) {
+    g.minimo = minimos[g.id] || null; // pago para no generar intereses (si lo anotaste)
     g.falta = Math.max(0, g.total - g.pagado);
     g.sinPlan = Math.max(0, g.falta - g.programado); // lo que aún no tiene fecha de pago
   }
@@ -285,7 +287,7 @@ export function flujoMes(config, t, { esc, previo, idx, pagos, cobros, programad
   const pagosDelMes = pagos.filter((p) => p.mesPago === t);
   const pagadoAntes = suma(pagosDelMes.filter((p) => p.mesFecha < t));
   const adelantos = suma(pagos.filter((p) => p.mesFecha === t && p.mesPago > t && t > config.ahorro.fechaCorte));
-  const porTarjeta = agruparPorTarjeta(config, deudas, previo, pagosDelMes, programados.filter((p) => p.mesPago === t));
+  const porTarjeta = agruparPorTarjeta(config, deudas, previo, pagosDelMes, programados.filter((p) => p.mesPago === t), t);
   const monto = val('tarjetas', tPlan);
   const pagado = suma(pagosDelMes);
   const tarjetas = {

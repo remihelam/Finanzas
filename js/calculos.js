@@ -181,17 +181,38 @@ export function estadoTarjeta(t, g) {
   if (base.clase === 'ok') return { ...base, avisos: [] };
   const [y, m] = t.split('-').map(Number);
   const limite = g.dia ? `${y}-${String(m).padStart(2, '0')}-${String(Math.min(g.dia, new Date(y, m, 0).getDate())).padStart(2, '0')}` : null;
-  const tarde = limite ? g.programados.filter((p) => p.fecha > limite) : [];
-  const avisos = tarde.length ? [`${tarde.length === 1 ? 'Un pago programado queda' : 'Hay pagos programados'} después de la fecha límite: podrías pagar intereses.`] : [];
-  const sig = g.programados[0];
-  if (sig && g.sinPlan <= 0) {
-    const hoy = hoyIso();
-    const dias = Math.round((new Date(sig.fecha + 'T00:00:00') - new Date(hoy + 'T00:00:00')) / 86400000);
-    const cuando = dias < 0 ? `debió pagarse el ${fechaCorta(sig.fecha)}` : dias === 0 ? 'hoy' : `el ${fechaCorta(sig.fecha)}`;
-    return { texto: `Plan completo · siguiente: ${dinero(sig.monto)} ${cuando}`, clase: dias <= 0 ? 'urgente' : 'plan', orden: dias, avisos };
+  const hoy = hoyIso();
+  // Lo que queda cubierto a tiempo: lo pagado más lo programado hasta la fecha límite.
+  const aTiempo = g.pagado + g.programados.filter((p) => !limite || p.fecha <= limite).reduce((a, p) => a + p.monto, 0);
+  const necesario = g.minimo ? Math.min(g.minimo, g.total) : g.total;
+  const sinIntereses = aTiempo >= necesario - 1;
+  const minimoPagado = g.minimo && g.pagado >= g.minimo - 1;
+  const avisos = [];
+  if (limite && !sinIntereses && g.programados.some((p) => p.fecha > limite)) {
+    avisos.push(g.minimo
+      ? `Para no generar intereses debes cubrir ${dinero(g.minimo)} antes del ${fechaCorta(limite)}.`
+      : `Hay pagos programados después de la fecha límite (${fechaCorta(limite)}): podrías pagar intereses.`);
   }
-  if (g.programado > 0) return { ...base, texto: `${base.texto} · falta programar ${dinero(g.sinPlan)}`, avisos };
-  return { ...base, avisos };
+  const sig = g.programados[0];
+  const cuandoTexto = (p) => {
+    const dias = Math.round((new Date(p.fecha + 'T00:00:00') - new Date(hoy + 'T00:00:00')) / 86400000);
+    return { dias, txt: dias < 0 ? `debió pagarse el ${fechaCorta(p.fecha)}` : dias === 0 ? 'hoy' : `el ${fechaCorta(p.fecha)}` };
+  };
+  if (minimoPagado && g.falta > 0) {
+    // Ya pagó lo necesario para no generar intereses: lo que sigue no es urgente.
+    if (sig) {
+      const c = cuandoTexto(sig);
+      return { texto: `Sin intereses ✓ · resto ${dinero(sig.monto)} ${c.txt}`, clase: c.dias <= 0 ? 'urgente' : 'plan', orden: c.dias, avisos };
+    }
+    return { texto: `Sin intereses ✓ · falta liquidar ${dinero(g.falta)}`, clase: 'plan', orden: 40, avisos };
+  }
+  if (sig && g.sinPlan <= 0 && sinIntereses) {
+    const c = cuandoTexto(sig);
+    return { texto: `Plan completo · siguiente: ${dinero(sig.monto)} ${c.txt}`, clase: c.dias <= 0 ? 'urgente' : 'plan', orden: c.dias, avisos };
+  }
+  const extra = g.minimo && !minimoPagado ? ` · para no generar intereses: ${dinero(g.minimo)}` : '';
+  if (g.programado > 0 && g.sinPlan > 0) return { ...base, texto: `${base.texto}${extra} · falta programar ${dinero(g.sinPlan)}`, avisos };
+  return { ...base, texto: base.texto + extra, avisos };
 }
 
 export { saldosActuales };

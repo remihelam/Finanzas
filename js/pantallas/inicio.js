@@ -62,8 +62,8 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
   const recibidoSueldo = fT.recibidos.filter((c) => c.categoria === 'i-sueldo').reduce((a, c) => a + c.monto, 0);
   const q = Math.round(fT.sueldo.monto / 2);
   const ingresosMes = fT.sueldo.monto > 0 ? [
-    { id: 'q1', categoria: 'i-sueldo', nombre: 'Primera quincena', monto: q, recibido: recibidoSueldo >= q - 1, sub: `Día 15 de ${mesCorto(mt)}` },
-    { id: 'q2', categoria: 'i-sueldo', nombre: 'Segunda quincena', monto: fT.sueldo.monto - q, recibido: recibidoSueldo >= fT.sueldo.monto - 1, sub: `Fin de ${mesCorto(mt)}` },
+    { id: 'q1', categoria: 'i-sueldo', nombre: 'Primera quincena', monto: q, recibido: recibidoSueldo >= q - 1, sub: `Llega a fin de ${mesCorto(addMonths(mt, -1))}` },
+    { id: 'q2', categoria: 'i-sueldo', nombre: 'Segunda quincena', monto: fT.sueldo.monto - q, recibido: recibidoSueldo >= fT.sueldo.monto - 1, sub: `Llega a mediados de ${mesCorto(mt)}` },
     ...fT.bonos.map((b) => ({ id: b.id, categoria: b.id, nombre: b.nombre, monto: b.monto, recibido: fT.recibidos.filter((c) => c.categoria === b.id).reduce((a, c) => a + c.monto, 0) >= b.monto - 1, sub: 'Bono' })),
   ] : [];
   const recibir = (x) => {

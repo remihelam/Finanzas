@@ -453,3 +453,5 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .punto-estado.plan { background: var(--acento); }
 .estado-plan { color: var(--acento); font-weight: 600; }
 .programado { color: var(--acento); }
+.fila-minimo .monto-input { width: 110px; }
+.fila-minimo .fila-tit { white-space: normal; }

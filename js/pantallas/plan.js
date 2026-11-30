@@ -122,6 +122,7 @@ function EditarLinea({ t, item, onCerrar }) {
     <div class="form">
       <label class="campo"><span class="campo-etq">Monto para ${mesLargo(t)}</span>
         <${Num} valor=${v} onCambio=${setV} /></label>
+      ${item.id === 'sueldo' && item.recibidoAntes > 0 && html`<p class="nota-alerta">Ya registraste ${dinero(item.recibidoAntes)} de este sueldo como recibido; la app lo descuenta sola. Aquí pon el <strong>sueldo completo</strong> del mes, sin restar esa quincena.</p>`}
       ${item.id === 'tarjetas' && html`<p class="nota-alerta">Si fijas el total a mano, los gastos que registres con tarjeta ya no lo moverán. Mejor ajusta la deuda de cada tarjeta en <strong>Tarjetas</strong>.</p>`}
       <p class="muted chico">Monto del plan: <strong>${dinero(item.plan)}</strong>. Este cambio aplica <strong>solo a ${mesLargo(t)}</strong>; los meses siguientes se recalculan solos. Para cambiarlo para siempre, ve a <strong>Más</strong>.</p>
       <div class="acciones">
@@ -194,7 +195,7 @@ function MesPorMes({ config, ir, movs, editar }) {
       <ul class="lista">
         <li class="fila"><span class="fila-txt">Arrancas con<span class="fila-sub">${esPrimero ? `Tus cuentas menos lo pendiente de ${soloMes(ant)}` : `Lo que te quedó de ${soloMes(ant)}`}</span></span><span class=${'fila-monto ' + (m.saldoInicial < 0 ? 'neg' : '')}>${dinero(m.saldoInicial)}</span><span class="chev-vacio"></span></li>
         <${Grupo} etiqueta="Entra" signo="+" monto=${m.entra} abierto=${abiertos.entra} onToggle=${() => toggle('entra')} clase="pos">
-          <${Linea} item=${m.sueldo} signo="+" onEditar=${setEdit} />
+          <${Linea} item=${{ ...m.sueldo, recibidoAntes: m.recibidoAntes }} signo="+" onEditar=${setEdit} />
           ${m.bonos.map((b) => html`<${Linea} item=${b} signo="+" onEditar=${setEdit} />`)}
           ${m.recibidoAntes > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">✓ Ya te llegó antes de ${soloMes(m.t)}</span><span class="fila-sub">Ya está en tus cuentas; no se suma otra vez</span></span><span class="fila-monto">−${dinero(m.recibidoAntes)}</span></li>`}
           ${m.cobradoAdelantado > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Cobros adelantados de meses siguientes</span></span><span class="fila-monto pos">+${dinero(m.cobradoAdelantado)}</span></li>`}

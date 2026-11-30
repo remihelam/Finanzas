@@ -68,8 +68,8 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
       const t = mesConsumo(mov);
       const r = resumenMes(config, movimientos(), t);
       const pres = r.presupuestos.find((x) => config.presupuestos.find((p) => p.id === x.id && p.categorias.some((c) => c.id === categoria)));
-      if (tj) texto += ` · se paga con ${tj.nombre} en ${soloMes(pm || normal)}`;
-      if (pres) texto += ` · te quedan ${dinero(pres.restante)} para ${soloMes(t)}`;
+      if (tj) texto += ` · se paga con ${tj.nombre} en ${soloMes(pm || normal)} (Plan → ${soloMes(pm || normal)})`;
+      if (pres) texto += ` · te quedan ${dinero(pres.restante)} de ocio de ${soloMes(t)}`;
     }
     toast(texto, { texto: 'Deshacer', fn: () => borrarMov(id) });
     onCerrar();

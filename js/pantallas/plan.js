@@ -1,8 +1,9 @@
 import { html, useState, useRef, useEffect, Tarjeta, Seg, Hoja, Num, toast } from '../ui.js';
 import { proyectar, resumenAnual } from '../proyeccion.js';
-import { detalleConsumo } from '../calculos.js';
+import { detalleConsumo, catalogo, nombreCuenta } from '../calculos.js';
+import { mesConsumo } from '../modelo.js';
 import { editarConfig } from '../store.js';
-import { dinero, dineroCorto, nombreMes, parseYm, addMonths } from '../fechas.js';
+import { dinero, dineroCorto, nombreMes, parseYm, addMonths, fechaCorta } from '../fechas.js';
 
 let mesElegido = null; // recuerda el mes abierto en "Mes por mes" al cambiar de pantalla
 const mesLargo = (t) => nombreMes(t, true);
@@ -144,7 +145,7 @@ function Grupo({ etiqueta, signo, monto, abierto, onToggle, children, clase }) {
   </li>`;
 }
 
-function MesPorMes({ config, ir }) {
+function MesPorMes({ config, ir, movs, editar }) {
   const proy = proyectar(config);
   const meses = proy.meses;
   const [t, setT] = useState(mesElegido && meses.some((m) => m.t === mesElegido) ? mesElegido : meses[0] && meses[0].t);
@@ -164,6 +165,18 @@ function MesPorMes({ config, ir }) {
   const nAjustes = Object.keys((config.ajustes || {})[m.t] || {}).length;
   const toggle = (k) => setAbiertos({ ...abiertos, [k]: !abiertos[k] });
   const esPrimero = i === 0;
+
+  // Ocio del mes anterior (se paga en este): separado del resto de las tarjetas.
+  const ocioItems = m.tarjetas.previo.filter((x) => x.esPresupuesto);
+  const ocioTotal = ocioItems.reduce((a, x) => a + x.monto, 0);
+  const ocioCargado = ocioItems.filter((x) => x.tipoLinea === 'cargado').reduce((a, x) => a + x.monto, 0);
+  const ocioPorGastar = ocioItems.filter((x) => x.tipoLinea === 'porGastar').reduce((a, x) => a + x.monto, 0);
+  const presu = config.presupuestos[0];
+  const catsOcio = new Set(config.presupuestos.flatMap((p) => p.categorias.map((c) => c.id)));
+  const gastosOcio = (movs || []).filter((g) => g.tipo === 'gasto' && catsOcio.has(g.categoria) && mesConsumo(g) === ant && config.tarjetas.some((k) => k.id === g.cuenta)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  const cat = catalogo(config);
+  const tarjetasSinOcio = m.tarjetas.monto - ocioTotal;
+  const usual = presu && presu.pago === 'tarjeta' ? nombreCuenta(config, presu.tarjeta) : 'tu tarjeta';
 
   return html`
     <div class="tira" ref=${tira}>
@@ -187,20 +200,36 @@ function MesPorMes({ config, ir }) {
         <${Grupo} etiqueta="Sale de tu cuenta" signo="−" monto=${m.salidasDebito} abierto=${abiertos.cuenta} onToggle=${() => toggle('cuenta')}>
           ${m.consumo.debito.filter((x) => x.monto > 0 || x.editable).map((x) => html`<${Linea} item=${x} signo="−" onEditar=${setEdit} sub=${detalleConsumo(x)} />`)}
         <//>
-        <${Grupo} etiqueta="Pagas de tarjetas" signo="−" monto=${m.tarjetas.monto} abierto=${abiertos.tarjetas} onToggle=${() => toggle('tarjetas')}>
-          ${m.tarjetas.porTarjeta.map((g) => html`<li class="sub-grupo">
-            <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(g.total)}</span></div>
-            ${g.deudas.length + g.consumo.length > 1 && g.deudas.map((d) => html`<div class="fila fila-sub"><span class="fila-txt">${d.concepto}</span><span>${dinero(d.monto)}</span></div>`)}
-            ${g.deudas.length + g.consumo.length > 1 && g.consumo.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
-            ${g.deudas.length + g.consumo.length === 1 && html`<div class="fila fila-sub"><span class="fila-txt">${g.deudas[0] ? g.deudas[0].concepto : `${g.consumo[0].nombre} (de ${soloMes(ant)})`}</span></div>`}
-          </li>`)}
-          <${Linea} item=${{ ...m.tarjetas, nombre: 'Total a pagar' }} signo="−" onEditar=${setEdit} sub=${m.tarjetas.ajustado ? `Calculado: ${dinero(m.tarjetas.plan)}` : 'Toca para ajustarlo a tus estados de cuenta'} />
+        <${Grupo} etiqueta="Tarjetas: deudas y fijos" signo="−" monto=${tarjetasSinOcio} abierto=${abiertos.tarjetas} onToggle=${() => toggle('tarjetas')}>
+          ${m.tarjetas.porTarjeta.map((g) => {
+            const sinOcio = g.consumo.filter((c) => !c.esPresupuesto);
+            const total = g.deudas.reduce((a, d) => a + d.monto, 0) + sinOcio.reduce((a, c) => a + c.monto, 0);
+            if (!total) return null;
+            return html`<li class="sub-grupo">
+              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(total)}</span></div>
+              ${g.deudas.map((d) => html`<div class="fila fila-sub"><span class="fila-txt">${d.concepto}</span><span>${dinero(d.monto)}</span></div>`)}
+              ${sinOcio.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (cargo de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
+            </li>`;
+          })}
+          <${Linea} item=${{ ...m.tarjetas, nombre: 'Total de tarjetas (con ocio)' }} signo="−" onEditar=${setEdit} sub=${m.tarjetas.ajustado ? `Calculado: ${dinero(m.tarjetas.plan)}` : 'Toca para ajustarlo a tus estados de cuenta'} />
         <//>
+        ${ocioTotal > 0 && html`<${Grupo} etiqueta=${html`Ocio y gasolina de ${soloMes(ant)}<span class="fila-sub">Ya cargado ${dinero(ocioCargado)} · por gastar ${dinero(ocioPorGastar)}</span>`} signo="−" monto=${ocioTotal} abierto=${abiertos.ocio} onToggle=${() => toggle('ocio')}>
+          ${gastosOcio.map((g) => {
+            const c = cat.get(g.categoria) || { icono: '📦', nombre: 'Otros' };
+            return html`<li><button class="fila fila-btn" onClick=${() => editar && editar(g)}>
+              <span class="fila-txt"><span class="fila-tit">${c.icono} ${c.nombre}</span><span class="fila-sub">Compra ${fechaCorta(g.fecha)} · ${nombreCuenta(config, g.cuenta)}</span></span>
+              <span class="fila-monto">${dinero(g.monto)}</span>
+            </button></li>`;
+          })}
+          ${ocioPorGastar > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Aún por gastar</span><span class="fila-sub">Apartado en ${usual}; baja con cada gasto que registras</span></span><span class="fila-monto">${dinero(ocioPorGastar)}</span></li>`}
+          <li><button class="enlace" onClick=${() => ir('disponible')}>Ver ocio por mes</button></li>
+        <//>`}
         <li class="fila fila-total"><span class="fila-txt">Te queda</span><span class=${'fila-monto grande ' + (m.saldoInicial + m.queda < 0 ? 'neg' : '')}>${dinero(m.saldoInicial + m.queda)}</span><span class="chev-vacio"></span></li>
         <${Linea} item=${m.retiro} signo="−" onEditar=${setEdit} sub=${config.ahorro.retiroPct + '% del sueldo, a tu cuenta de retiro'} />
         <li class="fila"><span class="fila-txt fila-sub">Rendimientos estimados (${proy.esc.rendimiento}% anual)</span><span class="fila-monto fila-sub">+${dinero(m.rendimiento)}</span><span class="chev-vacio"></span></li>
         <li class="fila fila-total"><span class="fila-txt">Ahorro al cierre</span><span class=${'fila-monto grande ' + (m.general < 0 ? 'neg' : 'pos')}>${dinero(m.general)}</span><span class="chev-vacio"></span></li>
       </ul>
+      ${ocioPorGastar > 0 && html`<p class="impacto"><strong>Si no gastas los ${dinero(ocioPorGastar)} que te quedan de ocio de ${soloMes(ant)}, cerrarías ${soloMes(m.t)} con ${dinero(m.general + ocioPorGastar)}.</strong><span>El plan supone que gastas todo tu presupuesto. Cada gasto que registras baja lo que queda por gastar; si te pasas, baja el ahorro.</span></p>`}
       ${m.general < 0 && html`<p class="nota-alerta">⚠️ Terminas ${soloMes(m.t)} en negativo. Prueba bajar el ocio o el retiro de este mes, o mover un pago a un mes con bono.</p>`}
       ${nAjustes > 0 && html`<p class="muted chico">${nAjustes} ${nAjustes === 1 ? 'monto ajustado' : 'montos ajustados'} a mano este mes.</p>`}
     </section>
@@ -298,12 +327,12 @@ function SieteAnios({ config, ir }) {
   `;
 }
 
-export function Plan({ config, ir, ruta }) {
+export function Plan({ config, ir, ruta, movs, editar }) {
   const modo = ruta === 'meses' ? 'meses' : 'plan';
   return html`<div class="pantalla">
     <h2 class="titulo-pant">Plan</h2>
     <${Seg} etiqueta="Vista" valor=${modo} onCambio=${(v) => ir(v)}
       opciones=${[{ valor: 'meses', texto: 'Mes por mes' }, { valor: 'plan', texto: `A ${config.horizonte.slice(0, 4)}` }]} />
-    ${modo === 'meses' ? html`<${MesPorMes} config=${config} ir=${ir} />` : html`<${SieteAnios} config=${config} ir=${ir} />`}
+    ${modo === 'meses' ? html`<${MesPorMes} config=${config} ir=${ir} movs=${movs} editar=${editar} />` : html`<${SieteAnios} config=${config} ir=${ir} />`}
   </div>`;
 }

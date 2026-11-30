@@ -99,7 +99,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
               <span class="fila-monto">${dinero(d.monto)}</span>
             </li>`)}
             ${g.consumo.map((c) => html`<li class="fila-bloque">
-              <div class="fila"><span class="fila-txt">${c.icono ? c.icono + ' ' : ''}${c.nombre}<span class="fila-sub">${[`Cargado en ${nombreMes(addMonths(t, -1), true)}`, detalleConsumo(c)].filter(Boolean).join(' · ')}</span></span><span class="fila-monto">${dinero(c.monto)}</span></div>
+              <div class="fila"><span class="fila-txt">${c.icono ? c.icono + ' ' : ''}${c.nombre}<span class="fila-sub">${[c.tipoLinea === 'porGastar' ? `Apartado del presupuesto de ${nombreMes(addMonths(t, -1), true)}` : `Cargado en ${nombreMes(addMonths(t, -1), true)}`, detalleConsumo(c)].filter(Boolean).join(' · ')}</span></span><span class="fila-monto">${dinero(c.monto)}</span></div>
               ${(c.compras || []).length > 0 && html`<ul class="compras">
                 ${c.compras.map((k) => {
                   const ca = cat.get(k.categoria) || { icono: '📦', nombre: 'Otros' };

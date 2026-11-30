@@ -157,17 +157,21 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     const habitual = def === 'efectivo' ? 'débito' : nombreDe(def);
     // Lo que de este presupuesto pagaste con otra cuenta o tarjeta (para mostrarlo en la habitual).
     const otras = [...cuentas.entries()].filter(([k, real]) => k !== def && real > 0).map(([k, real]) => ({ cuenta: k, nombre: nombreDe(k), monto: real }));
-    const items = [...cuentas.entries()].map(([k, real]) => {
-      const esDef = k === def;
-      return {
-        id: esDef ? p.id : p.id + '@' + k, ref: p.id, esPresupuesto: true, icono: p.icono,
-        nombre: p.nombre, presupuestoNombre: p.nombre, habitual, fueraDeHabitual: !esDef,
-        ...pagoDe(k),
-        real, porGastar: esDef ? porGastar : 0, monto: real + (esDef ? porGastar : 0),
-        plan: montoP, presupuesto: montoP, gastado, editable: esDef, ajustado: esDef && aj[p.id] != null,
-        compras: compras(k), otras: esDef ? otras : [],
-        cerrado, noGastado: esDef && cerrado ? Math.max(0, montoP - gastado) : 0,
-      };
+    // Dos tipos de renglón: "ya cargado" (lo registrado, por cuenta o tarjeta) y "por gastar"
+    // (lo que aún queda del presupuesto, que se aparta en la tarjeta habitual).
+    const comun = { ref: p.id, esPresupuesto: true, icono: p.icono, presupuestoNombre: p.nombre, habitual, plan: montoP, presupuesto: montoP, gastado, cerrado };
+    const items = [...cuentas.entries()]
+      .filter(([, real]) => real > 0)
+      .map(([k, real]) => ({
+        ...comun, ...pagoDe(k),
+        id: p.id + '@' + k, tipoLinea: 'cargado', nombre: `${p.nombre} · ya cargado`, fueraDeHabitual: k !== def,
+        real, porGastar: 0, monto: real, editable: false, compras: compras(k), otras: [],
+      }));
+    items.push({
+      ...comun, ...pagoDe(def),
+      id: p.id, tipoLinea: 'porGastar', nombre: `${p.nombre} · por gastar`, fueraDeHabitual: false,
+      real: 0, porGastar, monto: porGastar, editable: true, ajustado: aj[p.id] != null, compras: [], otras,
+      noGastado: cerrado ? Math.max(0, montoP - gastado) : 0,
     });
     return items;
   }).flat();

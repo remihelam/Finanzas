@@ -49,6 +49,22 @@ function EditarPresupuesto({ t, presu, monto, onCerrar }) {
   <//>`;
 }
 
+// "Se paga en enero: Santander $1,615 · Banamex $1,309 · y $6,927 aún por gastar (apartado en Amex)".
+function comoSePaga(config, m) {
+  const porCuenta = new Map();
+  for (const g of m.gastos) {
+    const k = config.tarjetas.some((x) => x.id === g.cuenta) ? g.cuenta : 'efectivo';
+    porCuenta.set(k, (porCuenta.get(k) || 0) + Number(g.monto));
+  }
+  const partes = [...porCuenta.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k === 'efectivo' ? 'débito' : nombreCuenta(config, k)} ${dinero(v)}`);
+  const usual = m.presupuesto.pago === 'tarjeta' ? nombreCuenta(config, m.presupuesto.tarjeta) : 'tu cuenta';
+  const cerrado = m.t < ymActual();
+  const resto = Math.max(0, m.disponible);
+  let txt = `Ya cargado: ${partes.length ? partes.join(' · ') : 'nada aún'}.`;
+  if (!cerrado && resto > 0) txt += ` Faltan ${dinero(resto)} por gastar, apartados en ${usual}.`;
+  return `${txt} Todo se paga en ${soloMes(addMonths(m.t, 1))}.`;
+}
+
 export function Disponible({ config, movs, ir, editar }) {
   const [abierto, setAbierto] = useState(ymActual());
   const [edit, setEdit] = useState(null);
@@ -80,6 +96,7 @@ export function Disponible({ config, movs, ir, editar }) {
             <span class=${'chev-g' + (ab ? ' abierto' : '')} aria-hidden="true"></span>
           </button>
           ${ab && html`<ul class="detalle">
+            <li class="fila"><span class="fila-txt fila-sub">${comoSePaga(config, m)}</span></li>
             ${m.gastos.map((g) => {
               const c = cat.get(g.categoria) || { icono: '📦', nombre: 'Otros' };
               return html`<li><button class="fila fila-btn" onClick=${() => editar(g)}>

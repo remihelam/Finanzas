@@ -8,11 +8,12 @@ import { nombreMes, ymActual } from './fechas.js';
 import { Inicio } from './pantallas/inicio.js';
 import { Movimientos } from './pantallas/movimientos.js';
 import { Plan } from './pantallas/plan.js';
+import { Disponible } from './pantallas/disponible.js';
 import { Registrar, EditarMov } from './pantallas/registrar.js';
 import { Mas, Tarjetas, Ahorro, Sueldo, Fijos, Ocio, Escenarios, Recordatorios, Cuenta, Respaldo, textoSync } from './pantallas/ajustes.js';
 
 // Cambia junto con version.json y sw.js en cada publicación.
-const VERSION_APP = 'finanzas-v10';
+const VERSION_APP = 'finanzas-v11';
 
 const leerRuta = () => (location.hash || '#inicio').slice(1);
 
@@ -33,7 +34,7 @@ function AvisoVersion() {
   if (!nueva) return null;
   return html`<div class="aviso aviso-info aviso-version"><span>🔄 Hay una versión nueva de la app.</span><button class="btn btn-chico" onClick=${() => location.reload()}>Actualizar</button></div>`;
 }
-const SECCION = { inicio: 'inicio', movs: 'movs', plan: 'plan', meses: 'plan' };
+const SECCION = { inicio: 'inicio', movs: 'movs', plan: 'plan', meses: 'plan', disponible: 'inicio' };
 
 function Bienvenida() {
   const importar = (e) => {
@@ -96,7 +97,7 @@ function App() {
   const ir = (r) => (location.hash = '#' + r);
   const abrirRegistro = (prellenado) => setRegistro(prellenado || {});
   const props = { config, movs, ir, ruta, abrirRegistro, editar: setEditando };
-  const pantallas = { inicio: Inicio, movs: Movimientos, plan: Plan, meses: Plan, mas: Mas, tarjetas: Tarjetas, ahorro: Ahorro, sueldo: Sueldo, fijos: Fijos, ocio: Ocio, escenarios: Escenarios, recordatorios: Recordatorios, cuenta: Cuenta, respaldo: Respaldo };
+  const pantallas = { inicio: Inicio, disponible: Disponible, movs: Movimientos, plan: Plan, meses: Plan, mas: Mas, tarjetas: Tarjetas, ahorro: Ahorro, sueldo: Sueldo, fijos: Fijos, ocio: Ocio, escenarios: Escenarios, recordatorios: Recordatorios, cuenta: Cuenta, respaldo: Respaldo };
   const P = pantallas[ruta] || Inicio;
   const seccion = SECCION[ruta] || (pantallas[ruta] ? 'mas' : 'inicio');
 

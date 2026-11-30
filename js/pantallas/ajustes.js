@@ -17,6 +17,7 @@ export function Mas({ ir }) {
     ['ahorro', '🏦', 'Ahorros y metas', 'Saldos de tus cuentas y cierre de mes'],
     ['sueldo', '💼', 'Sueldo y bonos', 'Aumentos, PTU, aguinaldo, prima'],
     ['fijos', '🏠', 'Gastos fijos', 'Renta, doctorado, servicios, suscripciones'],
+    ['disponible', '📅', 'Ocio por mes', 'Cuánto te queda cada mes y qué lo compone'],
     ['ocio', '🎉', 'Ocio y gasolina', 'Presupuesto mensual, tarjeta y categorías'],
     ['escenarios', '📈', 'Escenarios', 'Aumento, inflación, rendimientos'],
     ['recordatorios', '⏰', 'Recordatorios', 'Avisos en tu calendario'],

@@ -2,6 +2,7 @@ import { html, Tarjeta, Barra, toast } from '../ui.js';
 import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, flujoDelMes, mesDeTarjetas } from '../calculos.js';
 import { proyectar } from '../proyeccion.js';
 import { editarConfig } from '../store.js';
+import { ocioDelMes } from './disponible.js';
 import { dinero, dineroCorto, nombreMes, ymActual, addMonths } from '../fechas.js';
 
 const mesCorto = (t) => nombreMes(t, true).split(' ')[0];
@@ -64,12 +65,25 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       <p class=${'hero-num ' + (principal.restante < 0 ? 'negativo' : '')}>${dinero(principal.restante)}</p>
       <${Barra} valor=${principal.gastado} max=${principal.monto} estado=${estadoDe(principal)} />
       <p class="hero-sub">
-        ${r.diasRestantes > 0 && principal.restante > 0 ? html`<strong>${dinero(porDia)}</strong> por día · ${r.diasRestantes} días · ` : ''}
+        ${r.diasRestantes > 0 && principal.restante > 0 ? html`<strong>${dinero(porDia)}</strong> por día · ${r.diasRestantes} ${r.diasRestantes === 1 ? 'día' : 'días'} · ` : ''}
         llevas ${dinero(principal.gastado)} de ${dinero(principal.monto)}
         ${principal.restante < 0 ? html` · <strong class="neg">te pasaste ${dinero(-principal.restante)}</strong>` : ''}
       </p>
       ${principal.porCuenta && principal.porCuenta.length > 0 && html`<div class="chips-cuenta" aria-label="Lo gastado por tarjeta">
-        ${principal.porCuenta.map((c) => html`<span class="chip-pago tarjeta">💳 ${c.nombre} ${dinero(c.monto)}</span>`)}
+        ${principal.porCuenta.map((c) => html`<span class=${'chip-pago' + (c.nombre === 'Débito' ? '' : ' tarjeta')}>${c.nombre === 'Débito' ? '💵' : '💳'} ${c.nombre} ${dinero(c.monto)}</span>`)}
+      </div>`}
+      ${principal && html`<div class="proximos">
+        <span class="etq-fila">Disponible en los próximos meses</span>
+        <div class="proximos-fila">
+          ${[1, 2, 3].map((k) => {
+            const m = ocioDelMes(config, movs, addMonths(t, k), principal.id);
+            return m && html`<button class="prox" onClick=${() => ir('disponible')}>
+              <span>${mesCorto(m.t)}</span><strong class=${m.disponible < 0 ? 'neg' : ''}>${dinero(m.disponible)}</strong>
+              ${m.comprometido > 0 && html`<small>${dinero(m.comprometido)} ya usado</small>`}
+            </button>`;
+          })}
+        </div>
+        <button class="enlace" onClick=${() => ir('disponible')}>Ver ocio por mes y en qué se fue</button>
       </div>`}
       ${principal.pago === 'tarjeta' && html`<p class="hero-nota">Lo que gastes con tarjeta en ${mesCorto(t)} lo pagas en ${mesCorto(addMonths(t, 1))}, en la tarjeta que hayas usado (lo usual: ${tjPrincipal ? tjPrincipal.nombre : 'tu tarjeta'}).</p>`}
       ${otros.map((p) => html`<div class="mini-presu">

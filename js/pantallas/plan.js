@@ -193,9 +193,12 @@ function MesPorMes({ config, ir, movs, editar }) {
     <section class="tarjeta resumen-mes">
       <ul class="lista">
         <li class="fila"><span class="fila-txt">Arrancas con<span class="fila-sub">${esPrimero ? `Tus cuentas menos lo pendiente de ${soloMes(ant)}` : `Lo que te quedó de ${soloMes(ant)}`}</span></span><span class=${'fila-monto ' + (m.saldoInicial < 0 ? 'neg' : '')}>${dinero(m.saldoInicial)}</span><span class="chev-vacio"></span></li>
-        <${Grupo} etiqueta="Entra" signo="+" monto=${m.ingresos} abierto=${abiertos.entra} onToggle=${() => toggle('entra')} clase="pos">
+        <${Grupo} etiqueta="Entra" signo="+" monto=${m.entra} abierto=${abiertos.entra} onToggle=${() => toggle('entra')} clase="pos">
           <${Linea} item=${m.sueldo} signo="+" onEditar=${setEdit} />
           ${m.bonos.map((b) => html`<${Linea} item=${b} signo="+" onEditar=${setEdit} />`)}
+          ${m.recibidoAntes > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">✓ Ya te llegó antes de ${soloMes(m.t)}</span><span class="fila-sub">Ya está en tus cuentas; no se suma otra vez</span></span><span class="fila-monto">−${dinero(m.recibidoAntes)}</span></li>`}
+          ${m.cobradoAdelantado > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Cobros adelantados de meses siguientes</span></span><span class="fila-monto pos">+${dinero(m.cobradoAdelantado)}</span></li>`}
+          ${m.extras > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Ingresos extra</span></span><span class="fila-monto pos">+${dinero(m.extras)}</span></li>`}
         <//>
         <${Grupo} etiqueta="Sale de tu cuenta" signo="−" monto=${m.salidasDebito} abierto=${abiertos.cuenta} onToggle=${() => toggle('cuenta')}>
           ${m.consumo.debito.filter((x) => x.monto > 0 || x.editable).map((x) => html`<${Linea} item=${x} signo="−" onEditar=${setEdit} sub=${detalleConsumo(x)} />`)}
@@ -315,7 +318,7 @@ function SieteAnios({ config, ir }) {
               </tr>
               ${abierto === a.anio && proy.meses.filter((m) => m.t.startsWith(a.anio)).map((m) => html`<tr class="sub-fila clic" onClick=${() => { mesElegido = m.t; ir('meses'); }}>
                 <td>${nombreMes(m.t)}</td>
-                <td class="num">${dineroCorto(m.ingresos)}${m.totBonos ? ' 🎁' : ''}</td>
+                <td class="num">${dineroCorto(m.entra)}${m.totBonos ? ' 🎁' : ''}</td>
                 <td class="num">${dineroCorto(m.salidasDebito + m.tarjetas.salida)}</td>
                 <td class=${'num ' + (m.flujo < 0 ? 'neg' : '')}>${dineroCorto(m.flujo)}</td>
                 <td class=${'num ' + (m.general < 0 ? 'neg' : '')}>${dineroCorto(m.general)}</td>

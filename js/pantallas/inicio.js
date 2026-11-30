@@ -1,9 +1,10 @@
-import { html, Tarjeta, Barra, toast } from '../ui.js';
-import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, flujoDelMes, mesDeTarjetas } from '../calculos.js';
+import { html, useState, Tarjeta, Barra, toast } from '../ui.js';
+import { PagarTarjeta } from './pagar.js';
+import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, flujoDelMes, mesDeTarjetas, venceInfo } from '../calculos.js';
 import { proyectar } from '../proyeccion.js';
-import { editarConfig } from '../store.js';
+import { editarConfig, agregarMov, borrarMov } from '../store.js';
 import { ocioDelMes } from './disponible.js';
-import { dinero, dineroCorto, nombreMes, ymActual, addMonths } from '../fechas.js';
+import { dinero, dineroCorto, nombreMes, ymActual, addMonths, hoyIso } from '../fechas.js';
 
 const mesCorto = (t) => nombreMes(t, true).split(' ')[0];
 const cifra = (n) => (Math.abs(n) >= 1e6 ? dineroCorto(n) : dinero(n));
@@ -49,6 +50,23 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
   const mt = mesDeTarjetas(config);
   const fT = flujoDelMes(config, mt, proy);
   const pagosTj = fT.tarjetas.porTarjeta;
+  const [pagar, setPagar] = useState(null);
+  const conEstado = pagosTj.filter((g) => g.id && g.total > 0).map((g) => ({ g, v: venceInfo(mt, g.dia, g.falta, g.total) }));
+  const porPagar = conEstado.filter(({ v }) => v.clase !== 'ok').sort((a, b) => a.v.orden - b.v.orden);
+  const pagadas = conEstado.filter(({ v }) => v.clase === 'ok');
+
+  // Ingresos del mes: quincenas y bonos, con lo que ya llegó.
+  const recibidoSueldo = fT.recibidos.filter((c) => c.categoria === 'i-sueldo').reduce((a, c) => a + c.monto, 0);
+  const q = Math.round(fT.sueldo.monto / 2);
+  const ingresosMes = fT.sueldo.monto > 0 ? [
+    { id: 'q1', categoria: 'i-sueldo', nombre: 'Primera quincena', monto: q, recibido: recibidoSueldo >= q - 1, sub: `Día 15 de ${mesCorto(mt)}` },
+    { id: 'q2', categoria: 'i-sueldo', nombre: 'Segunda quincena', monto: fT.sueldo.monto - q, recibido: recibidoSueldo >= fT.sueldo.monto - 1, sub: `Fin de ${mesCorto(mt)}` },
+    ...fT.bonos.map((b) => ({ id: b.id, categoria: b.id, nombre: b.nombre, monto: b.monto, recibido: fT.recibidos.filter((c) => c.categoria === b.id).reduce((a, c) => a + c.monto, 0) >= b.monto - 1, sub: 'Bono' })),
+  ] : [];
+  const recibir = (x) => {
+    const id = agregarMov({ tipo: 'ingreso', categoria: x.categoria, monto: x.monto, fecha: hoyIso(), mesIngreso: mt, cuenta: 'efectivo', nota: `${x.nombre} de ${mesCorto(mt)}` });
+    toast(`${x.nombre} de ${mesCorto(mt)}: ${dinero(x.monto)} recibido`, { texto: 'Deshacer', fn: () => borrarMov(id) });
+  };
 
   // Meses en negativo en los próximos 12
   const negativos = proy.meses.slice(0, 12).filter((m) => m.general < 0);
@@ -101,7 +119,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       <h3 class="kpis-cab">${nombreMes(sig.t, true)} de un vistazo</h3>
       <div class="kpis">
         <button class="kpi" onClick=${() => ir('ahorro')}><span class="kpi-etq">Arrancas con</span><strong>${cifra(sig.saldoInicial)}</strong></button>
-        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">${sig.tarjetas.pagado ? 'Falta de tarjetas' : 'Pagas de tarjetas'}</span><strong>${cifra(sig.tarjetas.falta)}</strong></button>
+        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">${sig.tarjetas.pagado ? 'Falta tarjetas' : 'Pagas de tarjetas'}</span><strong>${cifra(sig.tarjetas.falta)}</strong></button>
         <button class="kpi" onClick=${() => ir('meses')}><span class="kpi-etq">Cierras con</span><strong class=${sig.general < 0 ? 'neg' : 'pos'}>${cifra(sig.general)}</strong></button>
       </div>
     </section>`}
@@ -129,13 +147,32 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       </ul>
     <//>`}
 
-    ${pagosTj.length > 0 && html`<${Tarjeta} titulo=${'Tarjetas de ' + mesCorto(mt)} accion=${html`<button class="enlace" onClick=${() => ir('tarjetas')}>Detalle</button>`}>
-      <ul class="lista lista-compacta">
-        ${pagosTj.slice(0, 5).map((g) => html`<li class="fila"><span class="fila-txt">💳 ${g.nombre}${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${g.total && !g.falta ? html`<span class="pagada">✓ Pagada</span>` : dinero(g.falta)}</span></li>`)}
-        ${pagosTj.length > 5 && html`<li class="fila"><span class="fila-txt fila-sub">y ${pagosTj.length - 5} más</span><span class="fila-monto fila-sub">${dinero(pagosTj.slice(5).reduce((a, g) => a + g.falta, 0))}</span></li>`}
-        <li class="fila fila-total"><span class="fila-txt">${fT.tarjetas.pagado ? `Falta (ya pagaste ${dinero(fT.tarjetas.pagado)})` : 'Total'}</span><span class="fila-monto">${dinero(fT.tarjetas.falta)}</span></li>
+    ${pagosTj.length > 0 && html`<${Tarjeta} titulo=${'Pagos de tarjeta · ' + mesCorto(mt)} accion=${html`<button class="enlace" onClick=${() => ir('tarjetas')}>Detalle</button>`}>
+      <p class="muted chico">En orden de fecha límite. ${fT.tarjetas.pagado ? `Ya pagaste ${dinero(fT.tarjetas.pagado)} de ${dinero(fT.tarjetas.monto)}.` : ''}</p>
+      <ul class="lista lista-compacta lista-pagos">
+        ${porPagar.map(({ g, v }) => html`<li class="fila">
+          <span class=${'punto-estado ' + v.clase} aria-hidden="true"></span>
+          <span class="fila-txt"><span class="fila-tit">${g.nombre}</span><span class=${'fila-sub estado-' + v.clase}>${v.texto}</span></span>
+          <span class="fila-monto">${dinero(g.falta)}</span>
+          <button class="btn btn-chico" onClick=${() => setPagar(g)}>Pagar</button>
+        </li>`)}
+        ${pagadas.length > 0 && html`<li class="fila"><span class="punto-estado ok" aria-hidden="true"></span><span class="fila-txt"><span class="fila-tit pagada">✓ Pagadas</span><span class="fila-sub">${pagadas.map(({ g }) => g.nombre).join(', ')}</span></span><span class="fila-monto pos">${dinero(pagadas.reduce((a, { g }) => a + g.total, 0))}</span></li>`}
+        <li class="fila fila-total"><span class="fila-txt">Te falta pagar</span><span class="fila-monto">${dinero(fT.tarjetas.falta)}</span></li>
       </ul>
     <//>`}
+
+    ${ingresosMes.length > 0 && html`<${Tarjeta} titulo=${'Ingresos de ' + mesCorto(mt)}>
+      <ul class="lista lista-compacta lista-pagos">
+        ${ingresosMes.map((x) => html`<li class="fila">
+          <span class=${'punto-estado ' + (x.recibido ? 'ok' : '')} aria-hidden="true"></span>
+          <span class="fila-txt"><span class=${'fila-tit' + (x.recibido ? ' pagada' : '')}>${x.recibido ? '✓ ' : ''}${x.nombre}</span>${x.sub && html`<span class="fila-sub">${x.sub}</span>`}</span>
+          <span class=${'fila-monto' + (x.recibido ? ' pos' : '')}>${dinero(x.monto)}</span>
+          ${!x.recibido && html`<button class="btn btn-chico" onClick=${() => recibir(x)}>Ya llegó</button>`}
+        </li>`)}
+        <li class="fila fila-total"><span class="fila-txt">Te falta recibir</span><span class="fila-monto">${dinero(ingresosMes.filter((x) => !x.recibido).reduce((a, x) => a + x.monto, 0))}</span></li>
+      </ul>
+    <//>`}
+    ${pagar && html`<${PagarTarjeta} config=${config} tarjeta=${pagar} mesPago=${mt} onCerrar=${() => setPagar(null)} />`}
 
     <${Tarjeta} titulo="Mis metas" accion=${html`<button class="enlace" onClick=${() => ir('plan')}>Plan</button>`}>
       <div class="meta">

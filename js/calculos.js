@@ -157,4 +157,22 @@ export function detalleConsumo(x) {
 }
 
 
+// Fecha límite de pago de una tarjeta en el mes `t` y en qué estado está.
+export function venceInfo(t, dia, falta, total) {
+  if (total > 0 && falta <= 0) return { texto: '✓ Pagada', clase: 'ok', orden: 99 };
+  if (!dia) return { texto: 'Sin fecha límite', clase: '', orden: 98 };
+  const [y, m] = t.split('-').map(Number);
+  const ultimo = new Date(y, m, 0).getDate();
+  const diaReal = Math.min(dia, ultimo);
+  const limite = new Date(y, m - 1, diaReal);
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const dias = Math.round((limite - hoy) / 86400000);
+  const fecha = `${diaReal} ${nombreMes(t).split(' ')[0]}`;
+  if (dias < 0) return { texto: `Venció el ${fecha}`, clase: 'vencida', orden: dias, dias };
+  if (dias === 0) return { texto: 'Vence hoy', clase: 'urgente', orden: 0, dias };
+  if (dias <= 7) return { texto: `Vence el ${fecha} · en ${dias} ${dias === 1 ? 'día' : 'días'}`, clase: 'urgente', orden: dias, dias };
+  return { texto: `Vence el ${fecha} · en ${dias} días`, clase: '', orden: dias, dias };
+}
+
 export { saldosActuales };

@@ -442,3 +442,10 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .pago-hecho .fila-tit { color: var(--bien-tinta); }
 .lista-tarjetas .fila-btn > .fila-monto { display: flex; flex-direction: column; align-items: flex-end; }
 .lista-tarjetas .fila-btn > .fila-monto .fila-sub { font-weight: 400; font-size: 11px; }
+.punto-estado { width: 10px; height: 10px; border-radius: 50%; background: var(--eje); flex: none; }
+.punto-estado.urgente { background: var(--alerta); }
+.punto-estado.vencida { background: var(--critico); }
+.punto-estado.ok { background: var(--bien); }
+.estado-urgente { color: var(--tinta); font-weight: 600; }
+.estado-vencida { color: var(--critico); font-weight: 600; }
+.lista-pagos .fila-tit { white-space: normal; }

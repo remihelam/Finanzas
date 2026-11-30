@@ -48,7 +48,7 @@ export function Movimientos({ config, movs, editar }) {
           const c = m.tipo === 'pago' ? { icono: '💳', nombre: 'Pago de tarjeta' } : cat.get(m.categoria) || { icono: '❔', nombre: 'Sin categoría' };
           return html`<li><button class="fila fila-btn" onClick=${() => editar(m)}>
             <span class="ico-circ">${c.icono}</span>
-            <span class="fila-txt"><span class="fila-tit">${c.nombre}</span><span class="fila-sub">${nombreCuenta(config, m.cuenta)}${m.tipo === 'pago' && m.mesPago ? html` · <strong class="tag-pago">cubre el pago de ${nombreMes(m.mesPago, true)}</strong>` : ''}${m.pagoMes ? html` · <strong class="tag-pago">se paga en ${nombreMes(m.pagoMes, true)} · cuenta en ${nombreMes(addMonths(m.pagoMes, -1), true).split(' ')[0]}</strong>` : ''}${m.nota ? ' · ' + m.nota : ''}</span></span>
+            <span class="fila-txt"><span class="fila-tit">${c.nombre}</span><span class="fila-sub">${nombreCuenta(config, m.cuenta)}${m.tipo === 'pago' && m.mesPago ? html` · <strong class="tag-pago">cubre el pago de ${nombreMes(m.mesPago, true)}</strong>` : ''}${m.tipo === 'ingreso' && m.mesIngreso && m.mesIngreso !== m.fecha.slice(0, 7) ? html` · <strong class="tag-pago">corresponde a ${nombreMes(m.mesIngreso, true)}</strong>` : ''}${m.pagoMes ? html` · <strong class="tag-pago">se paga en ${nombreMes(m.pagoMes, true)} · cuenta en ${nombreMes(addMonths(m.pagoMes, -1), true).split(' ')[0]}</strong>` : ''}${m.nota ? ' · ' + m.nota : ''}</span></span>
             <span class=${'fila-monto ' + (m.tipo === 'ingreso' ? 'pos' : '')}>${m.tipo === 'ingreso' ? '+' : m.tipo === 'gasto' ? '−' : ''}${dinero(m.monto)}</span>
           </button></li>`;
         })}

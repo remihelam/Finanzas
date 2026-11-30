@@ -1,7 +1,7 @@
 import { html, useState, useEffect, Tarjeta, Campo, Num, Hoja, Barra, toast, descargar } from '../ui.js';
 import { PagarTarjeta } from './pagar.js';
 import { editarConfig, exportar, iniciarCon, movimientos as listaMovs, getState } from '../store.js';
-import { mesDeCierreSugerido, catalogo, nombreCuenta, pendientesSugeridos, flujoDelMes, mesDeTarjetas, detalleConsumo } from '../calculos.js';
+import { mesDeCierreSugerido, catalogo, nombreCuenta, pendientesSugeridos, flujoDelMes, mesDeTarjetas, detalleConsumo, venceInfo } from '../calculos.js';
 import { saldosActuales, proyectar } from '../proyeccion.js';
 import { infoSync, onSync, entrar, registrarse, salir, sincronizar, guardarCredenciales } from '../sync.js';
 import { dinero, nombreMes, MESES_LARGOS, uid, fechaCorta, hoyIso, addMonths } from '../fechas.js';
@@ -88,12 +88,12 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
     <p class="muted chico">Puedes adelantar pagos: toca una tarjeta → Pagar. El dinero sale de tu cuenta ese día y el pago del mes baja.</p>
 
     <ul class="lista tarjeta lista-tarjetas">
-      ${m.tarjetas.porTarjeta.map((g) => {
+      ${[...m.tarjetas.porTarjeta].map((g) => ({ g, v: venceInfo(t, g.dia, g.falta, g.total) })).sort((a, b) => a.v.orden - b.v.orden).map(({ g, v }) => {
         const abierto = abierta === g.id;
         return html`<li>
           <button class="fila fila-btn" aria-expanded=${abierto} onClick=${() => setAbierta(abierto ? null : g.id)}>
             <span class="ico-circ">💳</span>
-            <span class="fila-txt"><span class="fila-tit">${g.nombre}</span><span class="fila-sub">${g.dia ? `Pagas el día ${g.dia}` : 'Sin día de pago'}${compras(g.id) ? ` · llevas ${dinero(compras(g.id))} cargado este mes` : ''}</span></span>
+            <span class="fila-txt"><span class="fila-tit">${g.nombre}</span><span class=${'fila-sub estado-' + v.clase}>${v.clase === 'ok' ? (g.dia ? `Fecha límite: día ${g.dia}` : 'Pagada') : v.texto}</span></span>
             <span class="fila-monto">${g.total && !g.falta ? html`<span class="pagada">✓ Pagada</span>` : dinero(g.falta)}${g.pagado > 0 && g.falta > 0 ? html`<span class="fila-sub">de ${dinero(g.total)}</span>` : ''}</span>
             <span class=${'chev-g' + (abierto ? ' abierto' : '')} aria-hidden="true"></span>
           </button>
@@ -158,7 +158,7 @@ function EditarTarjeta({ config, id, onCerrar }) {
       <${Campo} etiqueta="Nombre"><input value=${tj.nombre} onChange=${(e) => upd((x) => { x.nombre = e.target.value; })} /><//>
       <div class="dos-col">
         <${Campo} etiqueta="Día de corte"><${Num} valor=${tj.corte} min="1" placeholder="—" onCambio=${(v) => upd((x) => { x.corte = v; })} /><//>
-        <${Campo} etiqueta="Día límite de pago"><${Num} valor=${tj.pago} min="1" placeholder="—" onCambio=${(v) => upd((x) => { x.pago = v; })} /><//>
+        <${Campo} etiqueta="Día límite de pago" ayuda="Si pones 30 o 31, en febrero se toma el último día."><${Num} valor=${tj.pago} min="1" placeholder="—" onCambio=${(v) => upd((x) => { x.pago = v; })} /><//>
       </div>
       ${usos.length > 0 && html`<p class="muted chico">Cargas a esta tarjeta: ${usos.map((x) => x.nombre).join(', ')}.</p>`}
       <h4 class="sub">Deudas por mes</h4>

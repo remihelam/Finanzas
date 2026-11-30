@@ -175,7 +175,7 @@ function MesPorMes({ config, ir, movs, editar }) {
   const catsOcio = new Set(config.presupuestos.flatMap((p) => p.categorias.map((c) => c.id)));
   const gastosOcio = (movs || []).filter((g) => g.tipo === 'gasto' && catsOcio.has(g.categoria) && mesConsumo(g) === ant && config.tarjetas.some((k) => k.id === g.cuenta)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
   const cat = catalogo(config);
-  const tarjetasSinOcio = m.tarjetas.monto - ocioTotal;
+  const tarjetasSinOcio = m.tarjetas.salida - ocioTotal;
   const usual = presu && presu.pago === 'tarjeta' ? nombreCuenta(config, presu.tarjeta) : 'tu tarjeta';
 
   return html`
@@ -211,6 +211,8 @@ function MesPorMes({ config, ir, movs, editar }) {
               ${sinOcio.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (cargo de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
             </li>`;
           })}
+          ${m.tarjetas.pagadoAntes > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">✓ Ya pagado por adelantado</span><span class="fila-sub">Salió de tus cuentas antes de ${soloMes(m.t)}</span></span><span class="fila-monto pos">+${dinero(m.tarjetas.pagadoAntes)}</span></li>`}
+          ${m.tarjetas.adelantos > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Adelantos de meses siguientes</span><span class="fila-sub">Pagos que hiciste este mes por adelantado</span></span><span class="fila-monto">−${dinero(m.tarjetas.adelantos)}</span></li>`}
           <${Linea} item=${{ ...m.tarjetas, nombre: 'Total de tarjetas (con ocio)' }} signo="−" onEditar=${setEdit} sub=${m.tarjetas.ajustado ? `Calculado: ${dinero(m.tarjetas.plan)}` : 'Toca para ajustarlo a tus estados de cuenta'} />
         <//>
         ${ocioTotal > 0 && html`<${Grupo} etiqueta=${html`Ocio y gasolina de ${soloMes(ant)}<span class="fila-sub">Ya cargado ${dinero(ocioCargado)} · por gastar ${dinero(ocioPorGastar)}</span>`} signo="−" monto=${ocioTotal} abierto=${abiertos.ocio} onToggle=${() => toggle('ocio')}>
@@ -314,7 +316,7 @@ function SieteAnios({ config, ir }) {
               ${abierto === a.anio && proy.meses.filter((m) => m.t.startsWith(a.anio)).map((m) => html`<tr class="sub-fila clic" onClick=${() => { mesElegido = m.t; ir('meses'); }}>
                 <td>${nombreMes(m.t)}</td>
                 <td class="num">${dineroCorto(m.ingresos)}${m.totBonos ? ' 🎁' : ''}</td>
-                <td class="num">${dineroCorto(m.salidasDebito + m.tarjetas.monto)}</td>
+                <td class="num">${dineroCorto(m.salidasDebito + m.tarjetas.salida)}</td>
                 <td class=${'num ' + (m.flujo < 0 ? 'neg' : '')}>${dineroCorto(m.flujo)}</td>
                 <td class=${'num ' + (m.general < 0 ? 'neg' : '')}>${dineroCorto(m.general)}</td>
               </tr>`)}

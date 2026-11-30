@@ -437,3 +437,8 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .lista-meses { padding: 4px 16px; }
 @media (min-width: 960px) { .pantalla > .lista-meses, .pantalla > .impacto { grid-column: 1 / -1; } }
 .mes-ocio .fila-tit::first-letter { text-transform: uppercase; }
+.pagada { color: var(--bien-tinta); font-weight: 700; }
+.barra-pagos { width: 100%; max-width: 360px; }
+.pago-hecho .fila-tit { color: var(--bien-tinta); }
+.lista-tarjetas .fila-btn > .fila-monto { display: flex; flex-direction: column; align-items: flex-end; }
+.lista-tarjetas .fila-btn > .fila-monto .fila-sub { font-weight: 400; font-size: 11px; }

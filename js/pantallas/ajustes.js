@@ -1,4 +1,5 @@
-import { html, useState, useEffect, Tarjeta, Campo, Num, Hoja, toast, descargar } from '../ui.js';
+import { html, useState, useEffect, Tarjeta, Campo, Num, Hoja, Barra, toast, descargar } from '../ui.js';
+import { PagarTarjeta } from './pagar.js';
 import { editarConfig, exportar, iniciarCon, movimientos as listaMovs, getState } from '../store.js';
 import { mesDeCierreSugerido, catalogo, nombreCuenta, pendientesSugeridos, flujoDelMes, mesDeTarjetas, detalleConsumo } from '../calculos.js';
 import { saldosActuales, proyectar } from '../proyeccion.js';
@@ -61,6 +62,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
   const [abierta, setAbierta] = useState(null);
   const [editar, setEditar] = useState(null);
   const [nueva, setNueva] = useState('');
+  const [pagar, setPagar] = useState(null);
   const m = flujoDelMes(config, t, proy);
   const i = meses.indexOf(t);
   const calc = m.tarjetas.plan;
@@ -77,10 +79,13 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
       <button class="icono-btn" aria-label="Mes siguiente" disabled=${i < 0 || i >= meses.length - 1} onClick=${() => setT(meses[i + 1])}>›</button>
     </div>
     <div class="kpi-grande">
-      <span class="kpi-etq">Total a pagar</span>
-      <strong>${dinero(m.tarjetas.monto)}</strong>
+      <span class="kpi-etq">${m.tarjetas.pagado ? 'Te falta pagar' : 'Total a pagar'}</span>
+      <strong>${dinero(m.tarjetas.falta)}</strong>
+      ${m.tarjetas.pagado > 0 && html`<span class="muted chico">De ${dinero(m.tarjetas.monto)} ya pagaste ${dinero(m.tarjetas.pagado)}.</span>`}
+      ${m.tarjetas.pagado > 0 && html`<div class="barra-pagos"><${Barra} valor=${m.tarjetas.pagado} max=${m.tarjetas.monto} estado="bien" /></div>`}
       ${m.tarjetas.ajustado && html`<span class="muted chico">Incluye un ajuste manual de ${dinero(ajuste)} (calculado: ${dinero(calc)})</span>`}
     </div>
+    <p class="muted chico">Puedes adelantar pagos: toca una tarjeta → Pagar. El dinero sale de tu cuenta ese día y el pago del mes baja.</p>
 
     <ul class="lista tarjeta lista-tarjetas">
       ${m.tarjetas.porTarjeta.map((g) => {
@@ -89,15 +94,12 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
           <button class="fila fila-btn" aria-expanded=${abierto} onClick=${() => setAbierta(abierto ? null : g.id)}>
             <span class="ico-circ">💳</span>
             <span class="fila-txt"><span class="fila-tit">${g.nombre}</span><span class="fila-sub">${g.dia ? `Pagas el día ${g.dia}` : 'Sin día de pago'}${compras(g.id) ? ` · llevas ${dinero(compras(g.id))} cargado este mes` : ''}</span></span>
-            <span class="fila-monto">${dinero(g.total)}</span>
+            <span class="fila-monto">${g.total && !g.falta ? html`<span class="pagada">✓ Pagada</span>` : dinero(g.falta)}${g.pagado > 0 && g.falta > 0 ? html`<span class="fila-sub">de ${dinero(g.total)}</span>` : ''}</span>
             <span class=${'chev-g' + (abierto ? ' abierto' : '')} aria-hidden="true"></span>
           </button>
           ${abierto && html`<ul class="detalle">
-            ${g.deudas.map((d) => html`<li class="fila">
-              <label class="check"><input type="checkbox" checked=${d.pagada} onChange=${(e) => editarConfig((c) => { c.deudas.find((x) => x.id === d.id).pagada = e.target.checked; })} />
-                <span class=${'fila-txt ' + (d.pagada ? 'tachado' : '')}>${d.concepto}<span class="fila-sub">Deuda · márcala al pagar</span></span></label>
-              <span class="fila-monto">${dinero(d.monto)}</span>
-            </li>`)}
+            ${g.id && g.falta > 0 && html`<li class="fila"><button class="btn btn-primario btn-ancho" onClick=${() => setPagar(g)}>Pagar ${g.nombre} · ${dinero(g.falta)}</button></li>`}
+            ${g.deudas.map((d) => html`<li class="fila"><span class="fila-txt">${d.concepto}<span class="fila-sub">Deuda</span></span><span class="fila-monto">${dinero(d.monto)}</span></li>`)}
             ${g.consumo.map((c) => html`<li class="fila-bloque">
               <div class="fila"><span class="fila-txt">${c.icono ? c.icono + ' ' : ''}${c.nombre}<span class="fila-sub">${[c.tipoLinea === 'porGastar' ? `Apartado del presupuesto de ${nombreMes(addMonths(t, -1), true)}` : `Cargado en ${nombreMes(addMonths(t, -1), true)}`, detalleConsumo(c)].filter(Boolean).join(' · ')}</span></span><span class="fila-monto">${dinero(c.monto)}</span></div>
               ${(c.compras || []).length > 0 && html`<ul class="compras">
@@ -111,6 +113,13 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
                 })}
               </ul>`}
             </li>`)}
+            ${g.pagos.map((p) => {
+              const mov = movs.find((x) => x.id === p.id);
+              return html`<li><button class="fila fila-btn pago-hecho" disabled=${!mov} onClick=${() => mov && editarMovimiento(mov)}>
+                <span class="fila-txt"><span class="fila-tit">✓ Pago ${p.mesFecha < t ? 'adelantado' : ''}</span><span class="fila-sub">${fechaCorta(p.fecha)}${p.origen ? ' · de ' + nombreCuentaAhorro(config, p.origen) : ''}</span></span>
+                <span class="fila-monto pos">−${dinero(p.monto)}</span>
+              </button></li>`;
+            })}
             ${g.id && html`<li><button class="enlace" onClick=${() => setEditar(g.id)}>Configurar ${g.nombre}</button></li>`}
           </ul>`}
         </li>`;
@@ -132,8 +141,11 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
       </div>
     <//>
     ${editar && html`<${EditarTarjeta} config=${config} id=${editar} onCerrar=${() => setEditar(null)} />`}
+    ${pagar && html`<${PagarTarjeta} config=${config} tarjeta=${pagar} mesPago=${t} onCerrar=${() => setPagar(null)} />`}
   <//>`;
 }
+
+const nombreCuentaAhorro = (config, id) => (config.ahorro.cuentas.find((c) => c.id === id) || {}).nombre || 'tu cuenta';
 
 function EditarTarjeta({ config, id, onCerrar }) {
   const tj = config.tarjetas.find((x) => x.id === id);
@@ -213,6 +225,7 @@ export function Ahorro({ config, movs, ir }) {
       c.ahorro.pendientes = pend.filter((p) => n0(p.monto) > 0).map((p) => ({ nombre: p.nombre || 'Pendiente', monto: n0(p.monto) }));
       c.ahorro.tarjetasPorPagar = n0(porPagar);
       c.ahorro.fechaCorte = mes;
+      c.ahorro.cierreEn = Date.now();
       const s = saldosActuales(c);
       c.ahorro.historial = { ...(c.ahorro.historial || {}), [mes]: { general: s.general - totPend, retiro: s.retiro } };
     });

@@ -101,7 +101,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       <h3 class="kpis-cab">${nombreMes(sig.t, true)} de un vistazo</h3>
       <div class="kpis">
         <button class="kpi" onClick=${() => ir('ahorro')}><span class="kpi-etq">Arrancas con</span><strong>${cifra(sig.saldoInicial)}</strong></button>
-        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">Pagas de tarjetas</span><strong>${cifra(sig.tarjetas.monto)}</strong></button>
+        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">${sig.tarjetas.pagado ? 'Falta de tarjetas' : 'Pagas de tarjetas'}</span><strong>${cifra(sig.tarjetas.falta)}</strong></button>
         <button class="kpi" onClick=${() => ir('meses')}><span class="kpi-etq">Cierras con</span><strong class=${sig.general < 0 ? 'neg' : 'pos'}>${cifra(sig.general)}</strong></button>
       </div>
     </section>`}
@@ -131,9 +131,9 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
 
     ${pagosTj.length > 0 && html`<${Tarjeta} titulo=${'Tarjetas de ' + mesCorto(mt)} accion=${html`<button class="enlace" onClick=${() => ir('tarjetas')}>Detalle</button>`}>
       <ul class="lista lista-compacta">
-        ${pagosTj.slice(0, 5).map((g) => html`<li class="fila"><span class="fila-txt">💳 ${g.nombre}${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(g.total)}</span></li>`)}
-        ${pagosTj.length > 5 && html`<li class="fila"><span class="fila-txt fila-sub">y ${pagosTj.length - 5} más</span><span class="fila-monto fila-sub">${dinero(pagosTj.slice(5).reduce((a, g) => a + g.total, 0))}</span></li>`}
-        <li class="fila fila-total"><span class="fila-txt">Total</span><span class="fila-monto">${dinero(fT.tarjetas.monto)}</span></li>
+        ${pagosTj.slice(0, 5).map((g) => html`<li class="fila"><span class="fila-txt">💳 ${g.nombre}${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${g.total && !g.falta ? html`<span class="pagada">✓ Pagada</span>` : dinero(g.falta)}</span></li>`)}
+        ${pagosTj.length > 5 && html`<li class="fila"><span class="fila-txt fila-sub">y ${pagosTj.length - 5} más</span><span class="fila-monto fila-sub">${dinero(pagosTj.slice(5).reduce((a, g) => a + g.falta, 0))}</span></li>`}
+        <li class="fila fila-total"><span class="fila-txt">${fT.tarjetas.pagado ? `Falta (ya pagaste ${dinero(fT.tarjetas.pagado)})` : 'Total'}</span><span class="fila-monto">${dinero(fT.tarjetas.falta)}</span></li>
       </ul>
     <//>`}
 

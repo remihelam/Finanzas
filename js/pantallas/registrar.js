@@ -1,7 +1,7 @@
 // Registro rápido: monto → categoría → forma de pago (se guarda solo).
 import { html, useState, Hoja, Seg, Campo, toast } from '../ui.js';
 import { agregarMov, editarMov, borrarMov, getState, movimientos } from '../store.js';
-import { catalogo, cuentasPago, pagoSugerido, resumenMes } from '../calculos.js';
+import { catalogo, cuentasPago, pagoSugerido, resumenMes, mesDeTarjetas } from '../calculos.js';
 import { mesConsumo, mesDePagoAuto } from '../modelo.js';
 import { dinero, hoyIso, fechaCorta, nombreMes, addMonths } from '../fechas.js';
 
@@ -61,6 +61,7 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
     const normal = addMonths(fecha.slice(0, 7), 1);
     const mov = { tipo, monto: n, categoria: tipo === 'pago' ? null : categoria, cuenta, fecha, nota: nota.trim() || undefined };
     if (pm && pm !== normal) mov.pagoMes = pm;
+    if (tipo === 'pago') mov.mesPago = mesDeTarjetas(config);
     const id = agregarMov(mov);
     const cat = catalogo(config).get(categoria);
     let texto = tipo === 'pago' ? `Pago de ${dinero(n)} registrado` : `${dinero(n)} · ${cat ? cat.nombre : ''}`;
@@ -159,7 +160,8 @@ export function EditarMov({ config, mov, onCerrar }) {
     const esTarjeta = config.tarjetas.some((x) => x.id === m.cuenta);
     const normal = addMonths((m.fecha || hoyIso()).slice(0, 7), 1);
     const pagoMes = m.tipo === 'gasto' && esTarjeta && m.pagoMes && m.pagoMes !== normal ? m.pagoMes : undefined;
-    editarMov(mov.id, { monto: Number(m.monto) || 0, categoria: m.categoria, cuenta: m.cuenta, fecha: m.fecha, nota: m.nota, pagoMes });
+    const extra = m.tipo === 'pago' ? { mesPago: m.mesPago || m.fecha.slice(0, 7) } : {};
+    editarMov(mov.id, { monto: Number(m.monto) || 0, categoria: m.categoria, cuenta: m.cuenta, fecha: m.fecha, nota: m.nota, pagoMes, ...extra });
     toast('Cambios guardados');
     onCerrar();
   };
@@ -183,6 +185,9 @@ export function EditarMov({ config, mov, onCerrar }) {
         </select>
       <//>
       <${Campo} etiqueta="Fecha de la compra"><input type="date" value=${m.fecha} onInput=${(e) => setM({ ...m, fecha: e.target.value })} /><//>
+      ${m.tipo === 'pago' && html`<${Campo} etiqueta="Cubre el pago de" ayuda="El mes cuyo pago de tarjeta estás cubriendo (puedes adelantarlo).">
+        <input type="month" value=${m.mesPago || m.fecha.slice(0, 7)} onInput=${(e) => e.target.value && setM({ ...m, mesPago: e.target.value })} />
+      <//>`}
       ${m.tipo === 'gasto' && config.tarjetas.some((x) => x.id === m.cuenta) && html`<${Campo} etiqueta="Se paga en" ayuda=${`Normalmente ${soloMes(addMonths(m.fecha.slice(0, 7), 1))}. Cámbialo si compraste después del corte de la tarjeta.`}>
         <input type="month" value=${m.pagoMes || addMonths(m.fecha.slice(0, 7), 1)} onInput=${(e) => e.target.value && setM({ ...m, pagoMes: e.target.value })} />
       <//>`}

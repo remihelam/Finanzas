@@ -90,6 +90,14 @@ export function indexarGastos(movs) {
 }
 const idxPorDefecto = () => indexarGastos(proveedorMovs());
 
+// Pagos a tarjetas registrados. `mesPago` es el mes cuyo pago cubren (p. ej. pagar en noviembre lo de diciembre).
+export function pagosDeTarjeta(movs) {
+  return (movs || [])
+    .filter((m) => m.tipo === 'pago' && !m.deleted && m.fecha && m.cuenta)
+    .map((m) => ({ ...m, monto: Number(m.monto) || 0, mesPago: m.mesPago || m.fecha.slice(0, 7), mesFecha: m.fecha.slice(0, 7) }));
+}
+const pagosPorDefecto = () => pagosDeTarjeta(proveedorMovs());
+
 // Mes en curso (se puede fijar en pruebas). Un mes anterior a este ya terminó.
 let mesEnCurso = () => ymActual();
 export function usarMesActual(fn) {
@@ -186,12 +194,12 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
 }
 
 // Agrupa lo que se paga de tarjetas en un mes, tarjeta por tarjeta.
-function agruparPorTarjeta(config, deudas, previo) {
+function agruparPorTarjeta(config, deudas, previo, pagos = []) {
   const grupos = new Map();
   const grupo = (id) => {
     if (!grupos.has(id)) {
       const tj = config.tarjetas.find((x) => x.id === id);
-      grupos.set(id, { id, nombre: tj ? tj.nombre : 'Sin tarjeta asignada', dia: tj ? tj.pago : null, deudas: [], consumo: [], total: 0 });
+      grupos.set(id, { id, nombre: tj ? tj.nombre : 'Sin tarjeta asignada', dia: tj ? tj.pago : null, deudas: [], consumo: [], pagos: [], total: 0, pagado: 0 });
     }
     return grupos.get(id);
   };
@@ -206,14 +214,21 @@ function agruparPorTarjeta(config, deudas, previo) {
     g.consumo.push(c);
     g.total += c.monto;
   }
+  for (const p of pagos) {
+    const g = grupo(p.cuenta);
+    g.pagos.push(p);
+    g.pagado += p.monto;
+  }
+  for (const g of grupos.values()) g.falta = Math.max(0, g.total - g.pagado);
   return [...grupos.values()].sort((a, b) => (a.dia || 99) - (b.dia || 99));
 }
 
 // Flujo completo de un mes.
 // `previo`: lo consumido con tarjeta el mes anterior (se paga este mes), como lista de conceptos.
-export function flujoMes(config, t, { esc, previo, idx } = {}) {
+export function flujoMes(config, t, { esc, previo, idx, pagos } = {}) {
   esc = esc || escenarioActivo(config);
   idx = idx || idxPorDefecto();
+  pagos = pagos || pagosPorDefecto();
   const aj = (config.ajustes || {})[t] || {};
   const val = (id, plan) => (aj[id] != null ? aj[id] : plan);
 
@@ -230,20 +245,31 @@ export function flujoMes(config, t, { esc, previo, idx } = {}) {
   const consumoPrevio = suma(previo);
   const deudas = config.deudas.filter((d) => d.mes === t);
   const tPlan = suma(deudas) + consumoPrevio;
-  const porTarjeta = agruparPorTarjeta(config, deudas, previo);
-  const tarjetas = { id: 'tarjetas', nombre: 'Pago de tarjetas', plan: tPlan, monto: val('tarjetas', tPlan), ajustado: aj.tarjetas != null, deudas, consumoPrevio, previo, porTarjeta };
+  // Pagos registrados que cubren el pago de este mes, y adelantos hechos este mes para meses siguientes.
+  const pagosDelMes = pagos.filter((p) => p.mesPago === t);
+  const pagadoAntes = suma(pagosDelMes.filter((p) => p.mesFecha < t));
+  const adelantos = suma(pagos.filter((p) => p.mesFecha === t && p.mesPago > t && t > config.ahorro.fechaCorte));
+  const porTarjeta = agruparPorTarjeta(config, deudas, previo, pagosDelMes);
+  const monto = val('tarjetas', tPlan);
+  const pagado = suma(pagosDelMes);
+  const tarjetas = {
+    id: 'tarjetas', nombre: 'Pago de tarjetas', plan: tPlan, monto, ajustado: aj.tarjetas != null, deudas, consumoPrevio, previo, porTarjeta,
+    pagado, falta: Math.max(0, monto - pagado), pagadoAntes, adelantos,
+    // Lo que sale de tu cuenta este mes por tarjetas: lo que se debe, menos lo que ya pagaste antes, más lo que adelantas para después.
+    salida: monto - pagadoAntes + adelantos,
+  };
 
   const rPlan = sueldo.monto * pct(config.ahorro.retiroPct);
   const retiro = { id: 'retiro', nombre: 'Apartar para retiro', icono: '🧓', plan: rPlan, monto: val('retiro', rPlan), ajustado: aj.retiro != null };
 
   const salidasDebito = suma(consumo.debito);
-  const flujo = ingresos - salidasDebito - tarjetas.monto - retiro.monto;
+  const flujo = ingresos - salidasDebito - tarjetas.salida - retiro.monto;
   return {
     t, sueldo, bonos, ingresos,
     consumo, salidasDebito, tarjetas, retiro,
     consumoTarjeta: suma(consumo.tarjeta), // se paga el mes siguiente
     totBonos: suma(bonos),
-    queda: ingresos - salidasDebito - tarjetas.monto, // antes de retiro y rendimientos
+    queda: ingresos - salidasDebito - tarjetas.salida, // antes de retiro y rendimientos
     flujo,
   };
 }
@@ -274,9 +300,15 @@ export function reparto(general, metas) {
 export function proyectar(config, escOverride, movs) {
   const esc = escOverride || escenarioActivo(config);
   const idx = movs ? indexarGastos(movs) : idxPorDefecto();
+  const pagos = movs ? pagosDeTarjeta(movs) : pagosPorDefecto();
   const inicio = addMonths(config.ahorro.fechaCorte, 1);
   const r = Math.pow(1 + pct(esc.rendimiento), 1 / 12) - 1;
-  const a = arranque(config);
+  // Pagos hechos (con fecha hasta el mes del cierre) después de capturar tus saldos: ese dinero ya salió.
+  const cierreEn = config.ahorro.cierreEn || 0;
+  const pagosTrasCierre = suma(pagos.filter((p) => p.mesFecha <= config.ahorro.fechaCorte && (p.creado || 0) > cierreEn));
+  const a = { ...arranque(config) };
+  a.pagosTrasCierre = pagosTrasCierre;
+  a.general -= pagosTrasCierre;
   let general = a.general;
   let retiro = a.retiro;
   const porPagar = config.ahorro.tarjetasPorPagar || 0;
@@ -290,7 +322,7 @@ export function proyectar(config, escOverride, movs) {
   if (general >= metaTotal) hitos.enganche = config.ahorro.fechaCorte;
 
   for (const t of rangoMeses(inicio, config.horizonte)) {
-    const f = flujoMes(config, t, { esc, previo, idx });
+    const f = flujoMes(config, t, { esc, previo, idx, pagos });
     const saldoInicial = general;
     const rendGeneral = general > 0 ? general * r : 0;
     const rendRetiro = retiro > 0 ? retiro * r : 0;
@@ -312,7 +344,7 @@ export function resumenAnual(meses) {
     const y = m.t.slice(0, 4);
     const a = porAnio.get(y) || { anio: y, ingresos: 0, salidas: 0, retiro: 0, flujo: 0, rendimiento: 0, general: 0, retiroSaldo: 0 };
     a.ingresos += m.ingresos;
-    a.salidas += m.salidasDebito + m.tarjetas.monto;
+    a.salidas += m.salidasDebito + m.tarjetas.salida;
     a.retiro += m.retiro.monto;
     a.flujo += m.flujo;
     a.rendimiento += m.rendimiento;

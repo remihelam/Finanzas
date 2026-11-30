@@ -449,3 +449,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .estado-urgente { color: var(--tinta); font-weight: 600; }
 .estado-vencida { color: var(--critico); font-weight: 600; }
 .lista-pagos .fila-tit { white-space: normal; }
+.bloque-resto { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px dashed var(--acento); }
+.punto-estado.plan { background: var(--acento); }
+.estado-plan { color: var(--acento); font-weight: 600; }
+.programado { color: var(--acento); }

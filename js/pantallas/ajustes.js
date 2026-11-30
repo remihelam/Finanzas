@@ -1,7 +1,7 @@
 import { html, useState, useEffect, Tarjeta, Campo, Num, Hoja, Barra, toast, descargar } from '../ui.js';
-import { PagarTarjeta } from './pagar.js';
-import { editarConfig, exportar, iniciarCon, movimientos as listaMovs, getState } from '../store.js';
-import { mesDeCierreSugerido, catalogo, nombreCuenta, pendientesSugeridos, flujoDelMes, mesDeTarjetas, detalleConsumo, venceInfo } from '../calculos.js';
+import { PagarTarjeta, confirmarProgramado } from './pagar.js';
+import { editarConfig, exportar, iniciarCon, movimientos as listaMovs, getState, editarMov } from '../store.js';
+import { mesDeCierreSugerido, catalogo, nombreCuenta, pendientesSugeridos, flujoDelMes, mesDeTarjetas, detalleConsumo, venceInfo, estadoTarjeta } from '../calculos.js';
 import { saldosActuales, proyectar } from '../proyeccion.js';
 import { infoSync, onSync, entrar, registrarse, salir, sincronizar, guardarCredenciales } from '../sync.js';
 import { dinero, nombreMes, MESES_LARGOS, uid, fechaCorta, hoyIso, addMonths } from '../fechas.js';
@@ -88,17 +88,27 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
     <p class="muted chico">Puedes adelantar pagos: toca una tarjeta → Pagar. El dinero sale de tu cuenta ese día y el pago del mes baja.</p>
 
     <ul class="lista tarjeta lista-tarjetas">
-      ${[...m.tarjetas.porTarjeta].map((g) => ({ g, v: venceInfo(t, g.dia, g.falta, g.total) })).sort((a, b) => a.v.orden - b.v.orden).map(({ g, v }) => {
+      ${[...m.tarjetas.porTarjeta].map((g) => ({ g, v: estadoTarjeta(t, g) })).sort((a, b) => a.v.orden - b.v.orden).map(({ g, v }) => {
         const abierto = abierta === g.id;
         return html`<li>
           <button class="fila fila-btn" aria-expanded=${abierto} onClick=${() => setAbierta(abierto ? null : g.id)}>
             <span class="ico-circ">💳</span>
             <span class="fila-txt"><span class="fila-tit">${g.nombre}</span><span class=${'fila-sub estado-' + v.clase}>${v.clase === 'ok' ? (g.dia ? `Fecha límite: día ${g.dia}` : 'Pagada') : v.texto}</span></span>
-            <span class="fila-monto">${g.total && !g.falta ? html`<span class="pagada">✓ Pagada</span>` : dinero(g.falta)}${g.pagado > 0 && g.falta > 0 ? html`<span class="fila-sub">de ${dinero(g.total)}</span>` : ''}</span>
+            <span class="fila-monto">${g.total && !g.falta ? html`<span class="pagada">✓ Pagada</span>` : dinero(g.falta)}${g.falta > 0 && (g.pagado > 0 || g.programado > 0) ? html`<span class="fila-sub">${g.pagado ? `pagado ${dinero(g.pagado)}` : ''}${g.pagado && g.programado ? ' · ' : ''}${g.programado ? `programado ${dinero(g.programado)}` : ''}</span>` : ''}</span>
             <span class=${'chev-g' + (abierto ? ' abierto' : '')} aria-hidden="true"></span>
           </button>
           ${abierto && html`<ul class="detalle">
-            ${g.id && g.falta > 0 && html`<li class="fila"><button class="btn btn-primario btn-ancho" onClick=${() => setPagar(g)}>Pagar ${g.nombre} · ${dinero(g.falta)}</button></li>`}
+            ${v.avisos.map((a) => html`<li class="fila"><span class="nota-alerta">⚠️ ${a}</span></li>`)}
+            ${g.id && g.sinPlan > 0 && html`<li class="fila"><button class="btn btn-primario btn-ancho" onClick=${() => setPagar(g)}>Pagar o programar ${g.nombre} · ${dinero(g.sinPlan)}</button></li>`}
+            ${g.programados.map((p) => {
+              const mov = movs.find((x) => x.id === p.id);
+              return html`<li class="fila">
+                <span class="fila-txt"><span class="fila-tit programado">🗓️ Programado ${fechaCorta(p.fecha)}</span><span class="fila-sub">${p.nota || 'Pago programado'}</span></span>
+                <span class="fila-monto">${dinero(p.monto)}</span>
+                <button class="btn btn-chico" onClick=${() => { confirmarProgramado(editarMov, p); toast(`${g.nombre}: ${dinero(p.monto)} pagado`); }}>Ya lo pagué</button>
+                ${mov && html`<button class="icono-btn chico" aria-label="Editar pago programado" onClick=${() => editarMovimiento(mov)}>✎</button>`}
+              </li>`;
+            })}
             ${g.deudas.map((d) => html`<li class="fila"><span class="fila-txt">${d.concepto}<span class="fila-sub">Deuda</span></span><span class="fila-monto">${dinero(d.monto)}</span></li>`)}
             ${g.consumo.map((c) => html`<li class="fila-bloque">
               <div class="fila"><span class="fila-txt">${c.icono ? c.icono + ' ' : ''}${c.nombre}<span class="fila-sub">${[c.tipoLinea === 'porGastar' ? `Apartado del presupuesto de ${nombreMes(addMonths(t, -1), true)}` : `Cargado en ${nombreMes(addMonths(t, -1), true)}`, detalleConsumo(c)].filter(Boolean).join(' · ')}</span></span><span class="fila-monto">${dinero(c.monto)}</span></div>

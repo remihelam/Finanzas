@@ -1,10 +1,10 @@
 import { html, useState, Tarjeta, Barra, toast } from '../ui.js';
-import { PagarTarjeta } from './pagar.js';
-import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, flujoDelMes, mesDeTarjetas, venceInfo } from '../calculos.js';
-import { proyectar } from '../proyeccion.js';
-import { editarConfig, agregarMov, borrarMov } from '../store.js';
+import { PagarTarjeta, confirmarProgramado } from './pagar.js';
+import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, flujoDelMes, mesDeTarjetas, venceInfo, estadoTarjeta } from '../calculos.js';
+import { proyectar, pagosProgramados } from '../proyeccion.js';
+import { editarConfig, agregarMov, borrarMov, editarMov } from '../store.js';
 import { ocioDelMes } from './disponible.js';
-import { dinero, dineroCorto, nombreMes, ymActual, addMonths, hoyIso } from '../fechas.js';
+import { dinero, dineroCorto, nombreMes, ymActual, addMonths, hoyIso, fechaCorta } from '../fechas.js';
 
 const mesCorto = (t) => nombreMes(t, true).split(' ')[0];
 const cifra = (n) => (Math.abs(n) >= 1e6 ? dineroCorto(n) : dinero(n));
@@ -51,7 +51,10 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
   const fT = flujoDelMes(config, mt, proy);
   const pagosTj = fT.tarjetas.porTarjeta;
   const [pagar, setPagar] = useState(null);
-  const conEstado = pagosTj.filter((g) => g.id && g.total > 0).map((g) => ({ g, v: venceInfo(mt, g.dia, g.falta, g.total) }));
+  const conEstado = pagosTj.filter((g) => g.id && g.total > 0).map((g) => ({ g, v: estadoTarjeta(mt, g) }));
+  // Pagos programados que tocan hoy o ya pasaron (de cualquier mes).
+  const hoy = hoyIso();
+  const tocaHoy = pagosProgramados(movs).filter((p) => p.fecha <= hoy).map((p) => ({ ...p, tarjeta: (config.tarjetas.find((x) => x.id === p.cuenta) || {}).nombre || 'Tarjeta' }));
   const porPagar = conEstado.filter(({ v }) => v.clase !== 'ok').sort((a, b) => a.v.orden - b.v.orden);
   const pagadas = conEstado.filter(({ v }) => v.clase === 'ok');
 
@@ -110,6 +113,11 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       </div>`)}
     </section>`}
 
+    ${tocaHoy.map((p) => html`<div class=${'aviso ' + (p.fecha < hoy ? 'aviso-critico' : 'aviso-info')}>
+      <span>💳 ${p.fecha < hoy ? `Tenías programado pagar ${dinero(p.monto)} de ${p.tarjeta} el ${fechaCorta(p.fecha)}.` : `Hoy toca pagar ${dinero(p.monto)} de ${p.tarjeta}.`}</span>
+      <button class="btn btn-chico" onClick=${() => { confirmarProgramado(editarMov, p); toast(`${p.tarjeta}: ${dinero(p.monto)} pagado`); }}>Ya lo pagué</button>
+    </div>`)}
+
     ${negativos.length > 0 && html`<div class="aviso aviso-critico">
       <span>⚠️ ${negativos.length === 1 ? `${mesCorto(negativos[0].t)} cierra` : `${negativos.length} meses cierran`} en negativo; lo más bajo, ${dinero(peor.general)} en ${mesCorto(peor.t)}.</span>
       <button class="btn btn-chico" onClick=${() => ir('meses')}>Revisar</button>
@@ -153,8 +161,8 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
         ${porPagar.map(({ g, v }) => html`<li class="fila">
           <span class=${'punto-estado ' + v.clase} aria-hidden="true"></span>
           <span class="fila-txt"><span class="fila-tit">${g.nombre}</span><span class=${'fila-sub estado-' + v.clase}>${v.texto}</span></span>
-          <span class="fila-monto">${dinero(g.falta)}</span>
-          <button class="btn btn-chico" onClick=${() => setPagar(g)}>Pagar</button>
+          <span class="fila-monto">${dinero(g.falta)}${g.programado > 0 ? html`<span class="fila-sub">programado ${dinero(g.programado)}</span>` : ''}</span>
+          ${g.sinPlan > 0 ? html`<button class="btn btn-chico" onClick=${() => setPagar(g)}>Pagar</button>` : html`<button class="btn btn-chico" onClick=${() => ir('tarjetas')}>Ver</button>`}
         </li>`)}
         ${pagadas.length > 0 && html`<li class="fila"><span class="punto-estado ok" aria-hidden="true"></span><span class="fila-txt"><span class="fila-tit pagada">✓ Pagadas</span><span class="fila-sub">${pagadas.map(({ g }) => g.nombre).join(', ')}</span></span><span class="fila-monto pos">${dinero(pagadas.reduce((a, { g }) => a + g.total, 0))}</span></li>`}
         <li class="fila fila-total"><span class="fila-txt">Te falta pagar</span><span class="fila-monto">${dinero(fT.tarjetas.falta)}</span></li>

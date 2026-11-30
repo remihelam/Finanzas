@@ -1,7 +1,7 @@
 // Cálculos sobre lo real (movimientos registrados) comparado con el plan.
 import { flujoMes, proyectar, saldosActuales, reparto, arranque, indexarGastos, escenarioActivo, montoFijo } from './proyeccion.js';
 import { categoriasVariables, mesConsumo } from './modelo.js';
-import { diasEnMes, hoyIso, ymActual, addMonths, nombreMes, dinero } from './fechas.js';
+import { diasEnMes, hoyIso, ymActual, addMonths, nombreMes, dinero, fechaCorta } from './fechas.js';
 
 const suma = (xs) => xs.reduce((a, m) => a + (Number(m.monto) || 0), 0);
 
@@ -173,6 +173,25 @@ export function venceInfo(t, dia, falta, total) {
   if (dias === 0) return { texto: 'Vence hoy', clase: 'urgente', orden: 0, dias };
   if (dias <= 7) return { texto: `Vence el ${fecha} · en ${dias} ${dias === 1 ? 'día' : 'días'}`, clase: 'urgente', orden: dias, dias };
   return { texto: `Vence el ${fecha} · en ${dias} días`, clase: '', orden: dias, dias };
+}
+
+// Estado de una tarjeta en el mes `t`, tomando en cuenta lo pagado y lo programado.
+export function estadoTarjeta(t, g) {
+  const base = venceInfo(t, g.dia, g.falta, g.total);
+  if (base.clase === 'ok') return { ...base, avisos: [] };
+  const [y, m] = t.split('-').map(Number);
+  const limite = g.dia ? `${y}-${String(m).padStart(2, '0')}-${String(Math.min(g.dia, new Date(y, m, 0).getDate())).padStart(2, '0')}` : null;
+  const tarde = limite ? g.programados.filter((p) => p.fecha > limite) : [];
+  const avisos = tarde.length ? [`${tarde.length === 1 ? 'Un pago programado queda' : 'Hay pagos programados'} después de la fecha límite: podrías pagar intereses.`] : [];
+  const sig = g.programados[0];
+  if (sig && g.sinPlan <= 0) {
+    const hoy = hoyIso();
+    const dias = Math.round((new Date(sig.fecha + 'T00:00:00') - new Date(hoy + 'T00:00:00')) / 86400000);
+    const cuando = dias < 0 ? `debió pagarse el ${fechaCorta(sig.fecha)}` : dias === 0 ? 'hoy' : `el ${fechaCorta(sig.fecha)}`;
+    return { texto: `Plan completo · siguiente: ${dinero(sig.monto)} ${cuando}`, clase: dias <= 0 ? 'urgente' : 'plan', orden: dias, avisos };
+  }
+  if (g.programado > 0) return { ...base, texto: `${base.texto} · falta programar ${dinero(g.sinPlan)}`, avisos };
+  return { ...base, avisos };
 }
 
 export { saldosActuales };

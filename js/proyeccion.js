@@ -93,10 +93,19 @@ const idxPorDefecto = () => indexarGastos(proveedorMovs());
 // Pagos a tarjetas registrados. `mesPago` es el mes cuyo pago cubren (p. ej. pagar en noviembre lo de diciembre).
 export function pagosDeTarjeta(movs) {
   return (movs || [])
-    .filter((m) => m.tipo === 'pago' && !m.deleted && m.fecha && m.cuenta)
+    .filter((m) => m.tipo === 'pago' && !m.deleted && !m.programado && m.fecha && m.cuenta)
     .map((m) => ({ ...m, monto: Number(m.monto) || 0, mesPago: m.mesPago || m.fecha.slice(0, 7), mesFecha: m.fecha.slice(0, 7) }));
 }
 const pagosPorDefecto = () => pagosDeTarjeta(proveedorMovs());
+
+// Pagos que planeas hacer (con fecha) y aún no confirmas. No cuentan como pagados.
+export function pagosProgramados(movs) {
+  return (movs || [])
+    .filter((m) => m.tipo === 'pago' && !m.deleted && m.programado && m.fecha && m.cuenta)
+    .map((m) => ({ ...m, monto: Number(m.monto) || 0, mesPago: m.mesPago || m.fecha.slice(0, 7) }))
+    .sort((a, b) => (a.fecha < b.fecha ? -1 : 1));
+}
+const programadosPorDefecto = () => pagosProgramados(proveedorMovs());
 
 // Ingresos registrados. `mesIngreso` es el mes al que corresponden (p. ej. la quincena de diciembre que llegó en noviembre).
 // Sueldo y bonos ya están en el plan: registrarlos marca qué parte ya llegó. Los "extra" se suman aparte.
@@ -203,12 +212,12 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
 }
 
 // Agrupa lo que se paga de tarjetas en un mes, tarjeta por tarjeta.
-function agruparPorTarjeta(config, deudas, previo, pagos = []) {
+function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = []) {
   const grupos = new Map();
   const grupo = (id) => {
     if (!grupos.has(id)) {
       const tj = config.tarjetas.find((x) => x.id === id);
-      grupos.set(id, { id, nombre: tj ? tj.nombre : 'Sin tarjeta asignada', dia: tj ? tj.pago : null, deudas: [], consumo: [], pagos: [], total: 0, pagado: 0 });
+      grupos.set(id, { id, nombre: tj ? tj.nombre : 'Sin tarjeta asignada', dia: tj ? tj.pago : null, deudas: [], consumo: [], pagos: [], programados: [], total: 0, pagado: 0, programado: 0 });
     }
     return grupos.get(id);
   };
@@ -228,17 +237,27 @@ function agruparPorTarjeta(config, deudas, previo, pagos = []) {
     g.pagos.push(p);
     g.pagado += p.monto;
   }
-  for (const g of grupos.values()) g.falta = Math.max(0, g.total - g.pagado);
+  for (const p of programados) {
+    if (!grupos.has(p.cuenta)) continue;
+    const g = grupos.get(p.cuenta);
+    g.programados.push(p);
+    g.programado += p.monto;
+  }
+  for (const g of grupos.values()) {
+    g.falta = Math.max(0, g.total - g.pagado);
+    g.sinPlan = Math.max(0, g.falta - g.programado); // lo que aún no tiene fecha de pago
+  }
   return [...grupos.values()].sort((a, b) => (a.dia || 99) - (b.dia || 99));
 }
 
 // Flujo completo de un mes.
 // `previo`: lo consumido con tarjeta el mes anterior (se paga este mes), como lista de conceptos.
-export function flujoMes(config, t, { esc, previo, idx, pagos, cobros } = {}) {
+export function flujoMes(config, t, { esc, previo, idx, pagos, cobros, programados } = {}) {
   esc = esc || escenarioActivo(config);
   idx = idx || idxPorDefecto();
   pagos = pagos || pagosPorDefecto();
   cobros = cobros || ingresosPorDefecto();
+  programados = programados || programadosPorDefecto();
   const aj = (config.ajustes || {})[t] || {};
   const val = (id, plan) => (aj[id] != null ? aj[id] : plan);
 
@@ -266,7 +285,7 @@ export function flujoMes(config, t, { esc, previo, idx, pagos, cobros } = {}) {
   const pagosDelMes = pagos.filter((p) => p.mesPago === t);
   const pagadoAntes = suma(pagosDelMes.filter((p) => p.mesFecha < t));
   const adelantos = suma(pagos.filter((p) => p.mesFecha === t && p.mesPago > t && t > config.ahorro.fechaCorte));
-  const porTarjeta = agruparPorTarjeta(config, deudas, previo, pagosDelMes);
+  const porTarjeta = agruparPorTarjeta(config, deudas, previo, pagosDelMes, programados.filter((p) => p.mesPago === t));
   const monto = val('tarjetas', tPlan);
   const pagado = suma(pagosDelMes);
   const tarjetas = {
@@ -319,6 +338,7 @@ export function proyectar(config, escOverride, movs) {
   const idx = movs ? indexarGastos(movs) : idxPorDefecto();
   const pagos = movs ? pagosDeTarjeta(movs) : pagosPorDefecto();
   const cobros = movs ? ingresosRegistrados(movs) : ingresosPorDefecto();
+  const programados = movs ? pagosProgramados(movs) : programadosPorDefecto();
   const inicio = addMonths(config.ahorro.fechaCorte, 1);
   const r = Math.pow(1 + pct(esc.rendimiento), 1 / 12) - 1;
   // Pagos hechos (con fecha hasta el mes del cierre) después de capturar tus saldos: ese dinero ya salió.
@@ -343,7 +363,7 @@ export function proyectar(config, escOverride, movs) {
   if (general >= metaTotal) hitos.enganche = config.ahorro.fechaCorte;
 
   for (const t of rangoMeses(inicio, config.horizonte)) {
-    const f = flujoMes(config, t, { esc, previo, idx, pagos, cobros });
+    const f = flujoMes(config, t, { esc, previo, idx, pagos, cobros, programados });
     const saldoInicial = general;
     const rendGeneral = general > 0 ? general * r : 0;
     const rendRetiro = retiro > 0 ? retiro * r : 0;

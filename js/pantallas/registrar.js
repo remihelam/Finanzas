@@ -160,7 +160,7 @@ export function EditarMov({ config, mov, onCerrar }) {
     const esTarjeta = config.tarjetas.some((x) => x.id === m.cuenta);
     const normal = addMonths((m.fecha || hoyIso()).slice(0, 7), 1);
     const pagoMes = m.tipo === 'gasto' && esTarjeta && m.pagoMes && m.pagoMes !== normal ? m.pagoMes : undefined;
-    const extra = m.tipo === 'pago' ? { mesPago: m.mesPago || m.fecha.slice(0, 7) } : m.tipo === 'ingreso' ? { mesIngreso: m.mesIngreso || m.fecha.slice(0, 7) } : {};
+    const extra = m.tipo === 'pago' ? { mesPago: m.mesPago || m.fecha.slice(0, 7), programado: m.programado || undefined } : m.tipo === 'ingreso' ? { mesIngreso: m.mesIngreso || m.fecha.slice(0, 7) } : {};
     editarMov(mov.id, { monto: Number(m.monto) || 0, categoria: m.categoria, cuenta: m.cuenta, fecha: m.fecha, nota: m.nota, pagoMes, ...extra });
     toast('Cambios guardados');
     onCerrar();
@@ -188,6 +188,7 @@ export function EditarMov({ config, mov, onCerrar }) {
       ${m.tipo === 'ingreso' && html`<${Campo} etiqueta="Corresponde a" ayuda="Por ejemplo, la quincena de diciembre que te llegó el 30 de noviembre corresponde a diciembre.">
         <input type="month" value=${m.mesIngreso || m.fecha.slice(0, 7)} onInput=${(e) => e.target.value && setM({ ...m, mesIngreso: e.target.value })} />
       <//>`}
+      ${m.tipo === 'pago' && html`<label class="interruptor"><input type="checkbox" checked=${!!m.programado} onChange=${(e) => setM({ ...m, programado: e.target.checked })} /><span>Programado (todavía no lo pago)</span></label>`}
       ${m.tipo === 'pago' && html`<${Campo} etiqueta="Cubre el pago de" ayuda="El mes cuyo pago de tarjeta estás cubriendo (puedes adelantarlo).">
         <input type="month" value=${m.mesPago || m.fecha.slice(0, 7)} onInput=${(e) => e.target.value && setM({ ...m, mesPago: e.target.value })} />
       <//>`}

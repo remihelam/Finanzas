@@ -12,6 +12,7 @@ export function migrar(c) {
   x.fijos = (x.fijos || []).map((f) => ({ pago: 'debito', ...f }));
   x.ajustes = x.ajustes || {};
   x.pagosMinimos = x.pagosMinimos || {};
+  x.saldosReales = x.saldosReales || {};
   x.ahorro = { pendientes: [], tarjetasPorPagar: 0, ...x.ahorro };
   return x;
 }

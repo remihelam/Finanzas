@@ -13,7 +13,7 @@ import { Registrar, EditarMov } from './pantallas/registrar.js';
 import { Mas, Tarjetas, Ahorro, Sueldo, Fijos, Ocio, Escenarios, Recordatorios, Cuenta, Respaldo, textoSync } from './pantallas/ajustes.js';
 
 // Cambia junto con version.json y sw.js en cada publicación.
-const VERSION_APP = 'finanzas-v18';
+const VERSION_APP = 'finanzas-v19';
 
 const leerRuta = () => (location.hash || '#inicio').slice(1);
 

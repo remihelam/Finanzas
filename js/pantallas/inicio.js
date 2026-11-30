@@ -127,7 +127,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       <h3 class="kpis-cab">${nombreMes(sig.t, true)} de un vistazo</h3>
       <div class="kpis">
         <button class="kpi" onClick=${() => ir('ahorro')}><span class="kpi-etq">Arrancas con</span><strong>${cifra(sig.saldoInicial)}</strong></button>
-        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">${sig.tarjetas.pagado ? 'Falta tarjetas' : 'Pagas de tarjetas'}</span><strong>${cifra(sig.tarjetas.falta)}</strong></button>
+        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">${sig.tarjetas.pagado ? 'Falta tarjetas' : 'Pagas de tarjetas'}</span><strong>${cifra(sig.tarjetas.faltaTarjetas)}</strong></button>
         <button class="kpi" onClick=${() => ir('meses')}><span class="kpi-etq">Cierras con</span><strong class=${sig.general < 0 ? 'neg' : 'pos'}>${cifra(sig.general)}</strong></button>
       </div>
     </section>`}
@@ -156,7 +156,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
     <//>`}
 
     ${pagosTj.length > 0 && html`<${Tarjeta} titulo=${'Pagos de tarjeta · ' + mesCorto(mt)} accion=${html`<button class="enlace" onClick=${() => ir('tarjetas')}>Detalle</button>`}>
-      <p class="muted chico">En orden de fecha límite. ${fT.tarjetas.pagado ? `Ya pagaste ${dinero(fT.tarjetas.pagado)} de ${dinero(fT.tarjetas.monto)}.` : ''}</p>
+      <p class="muted chico">En orden de fecha límite. ${fT.tarjetas.pagado ? `Ya pagaste ${dinero(fT.tarjetas.pagado)} de ${dinero(fT.tarjetas.faltaTarjetas + fT.tarjetas.pagado)}.` : ''}</p>
       <ul class="lista lista-compacta lista-pagos">
         ${porPagar.map(({ g, v }) => html`<li class="fila">
           <span class=${'punto-estado ' + v.clase} aria-hidden="true"></span>
@@ -165,7 +165,8 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
           ${g.sinPlan > 0 ? html`<button class="btn btn-chico" onClick=${() => setPagar(g)}>Pagar</button>` : html`<button class="btn btn-chico" onClick=${() => ir('tarjetas')}>Ver</button>`}
         </li>`)}
         ${pagadas.length > 0 && html`<li class="fila"><span class="punto-estado ok" aria-hidden="true"></span><span class="fila-txt"><span class="fila-tit pagada">✓ Pagadas</span><span class="fila-sub">${pagadas.map(({ g }) => g.nombre).join(', ')}</span></span><span class="fila-monto pos">${dinero(pagadas.reduce((a, { g }) => a + g.total, 0))}</span></li>`}
-        <li class="fila fila-total"><span class="fila-txt">Te falta pagar</span><span class="fila-monto">${dinero(fT.tarjetas.falta)}</span></li>
+        <li class="fila fila-total"><span class="fila-txt">Te falta pagar</span><span class="fila-monto">${dinero(fT.tarjetas.faltaTarjetas)}</span></li>
+        ${fT.tarjetas.reservaOcio > 0 && html`<li class="fila"><span class="fila-txt fila-sub">Aparte, ocio que aún puedes gastar</span><span class="fila-monto fila-sub">${dinero(fT.tarjetas.reservaOcio)}</span></li>`}
       </ul>
     <//>`}
 

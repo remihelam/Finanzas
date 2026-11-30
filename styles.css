@@ -455,3 +455,5 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .programado { color: var(--acento); }
 .fila-minimo .monto-input { width: 110px; }
 .fila-minimo .fila-tit { white-space: normal; }
+.fila-acciones { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+.lista-tarjetas .fila-btn > .fila-monto .fila-sub { white-space: normal; text-align: right; max-width: 112px; font-weight: 400; }

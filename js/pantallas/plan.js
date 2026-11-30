@@ -168,13 +168,17 @@ function MesPorMes({ config, ir, movs, editar }) {
   const esPrimero = i === 0;
 
   // Ocio del mes anterior (se paga en este): separado del resto de las tarjetas.
-  const ocioItems = m.tarjetas.previo.filter((x) => x.esPresupuesto);
-  const ocioTotal = ocioItems.reduce((a, x) => a + x.monto, 0);
-  const ocioCargado = ocioItems.filter((x) => x.tipoLinea === 'cargado').reduce((a, x) => a + x.monto, 0);
-  const ocioPorGastar = ocioItems.filter((x) => x.tipoLinea === 'porGastar').reduce((a, x) => a + x.monto, 0);
+  const ocioCargado = m.tarjetas.porTarjeta.reduce((a, g) => a + g.consumo.filter((x) => x.esPresupuesto).reduce((s, x) => s + x.monto, 0), 0);
+  const ocioPorGastar = m.tarjetas.reservaOcio || 0;
+  const ocioTotal = ocioCargado + ocioPorGastar;
   const presu = config.presupuestos[0];
   const catsOcio = new Set(config.presupuestos.flatMap((p) => p.categorias.map((c) => c.id)));
-  const gastosOcio = (movs || []).filter((g) => g.tipo === 'gasto' && catsOcio.has(g.categoria) && mesConsumo(g) === ant && config.tarjetas.some((k) => k.id === g.cuenta)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  // Lo registrado antes de anotar un saldo real ya va dentro de ese saldo (en "Tarjetas").
+  const anclas = (config.saldosReales || {})[m.t] || {};
+  const absorbido = (g) => anclas[g.cuenta] && anclas[g.cuenta].monto != null && (g.creado || 0) <= anclas[g.cuenta].al;
+  const ocioDeAnt = (movs || []).filter((g) => g.tipo === 'gasto' && catsOcio.has(g.categoria) && mesConsumo(g) === ant && config.tarjetas.some((k) => k.id === g.cuenta));
+  const gastosOcio = ocioDeAnt.filter((g) => !absorbido(g)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  const nAbsorbidos = ocioDeAnt.length - gastosOcio.length;
   const cat = catalogo(config);
   const tarjetasSinOcio = m.tarjetas.salida - ocioTotal;
   const usual = presu && presu.pago === 'tarjeta' ? nombreCuenta(config, presu.tarjeta) : 'tu tarjeta';
@@ -208,9 +212,10 @@ function MesPorMes({ config, ir, movs, editar }) {
           ${m.tarjetas.porTarjeta.map((g) => {
             const sinOcio = g.consumo.filter((c) => !c.esPresupuesto);
             const total = g.deudas.reduce((a, d) => a + d.monto, 0) + sinOcio.reduce((a, c) => a + c.monto, 0);
-            if (!total) return null;
+            if (!total && !g.anclado) return null;
             return html`<li class="sub-grupo">
-              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(total)}</span></div>
+              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(total + (g.anclado ? g.anclado.monto : 0))}</span></div>
+              ${g.anclado && html`<div class="fila fila-sub"><span class="fila-txt">Saldo real al ${fechaCorta(g.anclado.fecha)}</span><span>${dinero(g.anclado.monto)}</span></div>`}
               ${g.deudas.map((d) => html`<div class="fila fila-sub"><span class="fila-txt">${d.concepto}</span><span>${dinero(d.monto)}</span></div>`)}
               ${sinOcio.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (cargo de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
             </li>`;
@@ -227,6 +232,7 @@ function MesPorMes({ config, ir, movs, editar }) {
               <span class="fila-monto">${dinero(g.monto)}</span>
             </button></li>`;
           })}
+          ${nAbsorbidos > 0 && html`<li class="fila"><span class="fila-txt fila-sub">${nAbsorbidos} ${nAbsorbidos === 1 ? 'gasto anterior ya va' : 'gastos anteriores ya van'} dentro del saldo real de la tarjeta</span></li>`}
           ${ocioPorGastar > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Aún por gastar</span><span class="fila-sub">Apartado en ${usual}; baja con cada gasto que registras</span></span><span class="fila-monto">${dinero(ocioPorGastar)}</span></li>`}
           <li><button class="enlace" onClick=${() => ir('disponible')}>Ver ocio por mes</button></li>
         <//>`}

@@ -63,6 +63,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
   const [editar, setEditar] = useState(null);
   const [nueva, setNueva] = useState('');
   const [pagar, setPagar] = useState(null);
+  const [anclar, setAnclar] = useState(null);
   const m = flujoDelMes(config, t, proy);
   const i = meses.indexOf(t);
   const calc = m.tarjetas.plan;
@@ -80,9 +81,10 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
     </div>
     <div class="kpi-grande">
       <span class="kpi-etq">${m.tarjetas.pagado ? 'Te falta pagar' : 'Total a pagar'}</span>
-      <strong>${dinero(m.tarjetas.falta)}</strong>
-      ${m.tarjetas.pagado > 0 && html`<span class="muted chico">De ${dinero(m.tarjetas.monto)} ya pagaste ${dinero(m.tarjetas.pagado)}.</span>`}
-      ${m.tarjetas.pagado > 0 && html`<div class="barra-pagos"><${Barra} valor=${m.tarjetas.pagado} max=${m.tarjetas.monto} estado="bien" /></div>`}
+      <strong>${dinero(m.tarjetas.faltaTarjetas)}</strong>
+      ${m.tarjetas.pagado > 0 && html`<span class="muted chico">De ${dinero(m.tarjetas.faltaTarjetas + m.tarjetas.pagado)} ya pagaste ${dinero(m.tarjetas.pagado)}.</span>`}
+      ${m.tarjetas.pagado > 0 && html`<div class="barra-pagos"><${Barra} valor=${m.tarjetas.pagado} max=${m.tarjetas.faltaTarjetas + m.tarjetas.pagado} estado="bien" /></div>`}
+      ${m.tarjetas.reservaOcio > 0 && html`<span class="muted chico">Aparte: hasta ${dinero(m.tarjetas.reservaOcio)} de ocio que aún puedes gastar (se sumará a la tarjeta con la que lo pagues).</span>`}
       ${m.tarjetas.ajustado && html`<span class="muted chico">Incluye un ajuste manual de ${dinero(ajuste)} (calculado: ${dinero(calc)})</span>`}
     </div>
     <p class="muted chico">Puedes adelantar pagos: toca una tarjeta → Pagar. El dinero sale de tu cuenta ese día y el pago del mes baja.</p>
@@ -100,8 +102,8 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
           ${abierto && html`<ul class="detalle">
             ${v.avisos.map((a) => html`<li class="fila"><span class="nota-alerta">⚠️ ${a}</span></li>`)}
             ${g.id && g.falta > 0 && html`<li class="fila fila-minimo">
-              <span class="fila-txt"><span class="fila-tit">Pago para no generar intereses</span><span class="fila-sub">Lo que viene en tu estado de cuenta; si es menor al total, el resto puede esperar.</span></span>
-              <input class="monto-input" type="number" inputmode="decimal" placeholder=${String(Math.round(g.total))} value=${g.minimo ?? ''} aria-label="Pago para no generar intereses"
+              <span class="fila-txt"><span class="fila-tit">Pago para no generar intereses</span><span class="fila-sub">${g.minimoAnotado && !g.minimo ? 'Es igual o mayor que lo que debes; no se usa: con pagar el total no generas intereses.' : 'Lo que viene en tu estado de cuenta; si es menor al total, el resto puede esperar.'}</span></span>
+              <input class="monto-input" type="number" inputmode="decimal" placeholder=${String(Math.round(g.total))} value=${g.minimoAnotado ?? ''} aria-label="Pago para no generar intereses"
                 onChange=${(e) => editarConfig((c) => { const v = e.target.value === '' ? null : Number(e.target.value); c.pagosMinimos = c.pagosMinimos || {}; c.pagosMinimos[t] = { ...(c.pagosMinimos[t] || {}) }; if (v) c.pagosMinimos[t][g.id] = v; else delete c.pagosMinimos[t][g.id]; })} />
             </li>`}
             ${g.id && g.sinPlan > 0 && html`<li class="fila"><button class="btn btn-primario btn-ancho" onClick=${() => setPagar(g)}>Pagar o programar ${g.nombre} · ${dinero(g.sinPlan)}</button></li>`}
@@ -114,6 +116,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
                 ${mov && html`<button class="icono-btn chico" aria-label="Editar pago programado" onClick=${() => editarMovimiento(mov)}>✎</button>`}
               </li>`;
             })}
+            ${g.anclado && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Saldo real anotado</span><span class="fila-sub">Al ${fechaCorta(g.anclado.fecha)}; desde entonces se suman tus compras con ${g.nombre}</span></span><span class="fila-monto">${dinero(g.anclado.monto)}</span></li>`}
             ${g.deudas.map((d) => html`<li class="fila"><span class="fila-txt">${d.concepto}<span class="fila-sub">Deuda</span></span><span class="fila-monto">${dinero(d.monto)}</span></li>`)}
             ${g.consumo.map((c) => html`<li class="fila-bloque">
               <div class="fila"><span class="fila-txt">${c.icono ? c.icono + ' ' : ''}${c.nombre}<span class="fila-sub">${[c.tipoLinea === 'porGastar' ? `Apartado del presupuesto de ${nombreMes(addMonths(t, -1), true)}` : `Cargado en ${nombreMes(addMonths(t, -1), true)}`, detalleConsumo(c)].filter(Boolean).join(' · ')}</span></span><span class="fila-monto">${dinero(c.monto)}</span></div>
@@ -135,7 +138,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
                 <span class="fila-monto pos">−${dinero(p.monto)}</span>
               </button></li>`;
             })}
-            ${g.id && html`<li><button class="enlace" onClick=${() => setEditar(g.id)}>Configurar ${g.nombre}</button></li>`}
+            ${g.id && html`<li class="fila-acciones"><button class="enlace" onClick=${() => setAnclar(g)}>${g.anclado ? 'Actualizar saldo real' : 'Ajustar a mi saldo real'}</button><button class="enlace" onClick=${() => setEditar(g.id)}>Configurar ${g.nombre}</button></li>`}
           </ul>`}
         </li>`;
       })}
@@ -157,6 +160,40 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
     <//>
     ${editar && html`<${EditarTarjeta} config=${config} id=${editar} onCerrar=${() => setEditar(null)} />`}
     ${pagar && html`<${PagarTarjeta} config=${config} tarjeta=${pagar} mesPago=${t} onCerrar=${() => setPagar(null)} />`}
+    ${anclar && html`<${AjustarSaldoReal} tarjeta=${anclar} mesPago=${t} onCerrar=${() => setAnclar(null)} />`}
+  <//>`;
+}
+
+// Anotar lo que dice tu banca que debes; desde ese momento se suman las compras nuevas con esa tarjeta.
+function AjustarSaldoReal({ tarjeta, mesPago, onCerrar }) {
+  const [v, setV] = useState(Math.round(tarjeta.total));
+  const guardar = () => {
+    editarConfig((c) => {
+      c.saldosReales = c.saldosReales || {};
+      c.saldosReales[mesPago] = { ...(c.saldosReales[mesPago] || {}), [tarjeta.id]: { monto: Number(v) || 0, al: Date.now(), fecha: hoyIso() } };
+    });
+    toast(`${tarjeta.nombre}: saldo real ${dinero(v)}`);
+    onCerrar();
+  };
+  const quitar = () => {
+    editarConfig((c) => {
+      const m = { ...((c.saldosReales || {})[mesPago] || {}) };
+      delete m[tarjeta.id];
+      c.saldosReales[mesPago] = m;
+    });
+    toast(`${tarjeta.nombre}: se quitó el saldo real`);
+    onCerrar();
+  };
+  return html`<${Hoja} titulo=${`Saldo real de ${tarjeta.nombre}`} onCerrar=${onCerrar}>
+    <div class="form">
+      <${Campo} etiqueta=${`¿Cuánto dice tu banca que debes pagar hoy (pago de ${nombreMes(mesPago, true)})?`}><${Num} valor=${v} onCambio=${setV} /><//>
+      <p class="impacto"><strong>Desde hoy, cada gasto que registres con ${tarjeta.nombre} se suma a este monto.</strong>
+        <span>Por ejemplo, si gastas $200 mañana, verás ${dinero((Number(v) || 0) + 200)}. Lo que ya habías registrado antes queda incluido en este saldo.</span></p>
+      <div class="acciones">
+        ${tarjeta.anclado && html`<button class="btn" onClick=${quitar}>Quitar ajuste</button>`}
+        <button class="btn btn-primario" onClick=${guardar}>Guardar</button>
+      </div>
+    </div>
   <//>`;
 }
 

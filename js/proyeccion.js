@@ -156,7 +156,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     const reales = gastos.filter((g) => g.categoria === f.id);
     if (reales.length) {
       for (const [k, monto] of porCuenta(reales)) {
-        const compras = reales.filter((g) => (tarjetaDe(g.cuenta) || 'efectivo') === k).map((g) => ({ id: g.id, fecha: g.fecha, categoria: g.categoria, monto: Number(g.monto) || 0, nota: g.nota, pagoMes: g.pagoMes }));
+        const compras = reales.filter((g) => (tarjetaDe(g.cuenta) || 'efectivo') === k).map((g) => ({ id: g.id, fecha: g.fecha, categoria: g.categoria, monto: Number(g.monto) || 0, nota: g.nota, pagoMes: g.pagoMes, creado: g.creado || 0 }));
         fijos.push({ ...base, id: f.id + '@' + k, ...pagoDe(k), monto, real: monto, registrado: true, editable: false, compras });
       }
     } else if (!esCorte && (plan > 0 || ajustado)) {
@@ -179,7 +179,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     const cuentas = porCuenta(reales);
     if (!cuentas.has(def)) cuentas.set(def, 0);
     const llave = (g) => tarjetaDe(g.cuenta) || 'efectivo';
-    const compras = (k) => reales.filter((g) => llave(g) === k).map((g) => ({ id: g.id, fecha: g.fecha, categoria: g.categoria, monto: Number(g.monto) || 0, nota: g.nota, pagoMes: g.pagoMes }));
+    const compras = (k) => reales.filter((g) => llave(g) === k).map((g) => ({ id: g.id, fecha: g.fecha, categoria: g.categoria, monto: Number(g.monto) || 0, nota: g.nota, pagoMes: g.pagoMes, creado: g.creado || 0 }));
     const habitual = def === 'efectivo' ? 'débito' : nombreDe(def);
     // Lo que de este presupuesto pagaste con otra cuenta o tarjeta (para mostrarlo en la habitual).
     const otras = [...cuentas.entries()].filter(([k, real]) => k !== def && real > 0).map(([k, real]) => ({ cuenta: k, nombre: nombreDe(k), monto: real }));
@@ -214,6 +214,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
 // Agrupa lo que se paga de tarjetas en un mes, tarjeta por tarjeta.
 function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = [], mesGrupos = null) {
   const grupos = new Map();
+  const reserva = []; // ocio que aún no gastas: no se carga a ninguna tarjeta hasta que lo gastes
   const grupo = (id) => {
     if (!grupos.has(id)) {
       const tj = config.tarjetas.find((x) => x.id === id);
@@ -228,9 +229,30 @@ function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = [],
   }
   for (const c of previo) {
     if (!c.monto) continue;
+    if (c.tipoLinea === 'porGastar') {
+      reserva.push(c);
+      continue;
+    }
     const g = grupo(c.tarjeta || null);
     g.consumo.push(c);
     g.total += c.monto;
+  }
+  // Saldo real anotado: reemplaza deudas y cargos previos; solo se suman las compras registradas después.
+  const anclas = (config.saldosReales || {})[mesGrupos] || {};
+  for (const [id, a] of Object.entries(anclas)) {
+    if (!a || a.monto == null) continue;
+    const g = grupo(id);
+    const despues = g.consumo
+      .map((c) => {
+        const compras = (c.compras || []).filter((k) => (k.creado || 0) > a.al);
+        return { ...c, compras, real: compras.reduce((s, k) => s + k.monto, 0), monto: compras.reduce((s, k) => s + k.monto, 0) };
+      })
+      .filter((c) => c.monto > 0);
+    g.anclado = a;
+    g.deudasAntes = g.deudas;
+    g.deudas = [];
+    g.consumo = despues;
+    g.total = a.monto + despues.reduce((s, c) => s + c.monto, 0);
   }
   for (const p of pagos) {
     const g = grupo(p.cuenta);
@@ -245,11 +267,14 @@ function agruparPorTarjeta(config, deudas, previo, pagos = [], programados = [],
   }
   const minimos = ((config.pagosMinimos || {})[mesGrupos] || {});
   for (const g of grupos.values()) {
-    g.minimo = minimos[g.id] || null; // pago para no generar intereses (si lo anotaste)
+    // Pago para no generar intereses (si lo anotaste). Si es igual o mayor que el total, no aplica:
+    // con pagar el total ya no generas intereses.
+    g.minimoAnotado = minimos[g.id] || null;
+    g.minimo = g.minimoAnotado && g.minimoAnotado < g.total ? g.minimoAnotado : null;
     g.falta = Math.max(0, g.total - g.pagado);
     g.sinPlan = Math.max(0, g.falta - g.programado); // lo que aún no tiene fecha de pago
   }
-  return [...grupos.values()].sort((a, b) => (a.dia || 99) - (b.dia || 99));
+  return { grupos: [...grupos.values()].sort((a, b) => (a.dia || 99) - (b.dia || 99)), reserva };
 }
 
 // Flujo completo de un mes.
@@ -282,16 +307,18 @@ export function flujoMes(config, t, { esc, previo, idx, pagos, cobros, programad
   }
   const consumoPrevio = suma(previo);
   const deudas = config.deudas.filter((d) => d.mes === t);
-  const tPlan = suma(deudas) + consumoPrevio;
   // Pagos registrados que cubren el pago de este mes, y adelantos hechos este mes para meses siguientes.
   const pagosDelMes = pagos.filter((p) => p.mesPago === t);
   const pagadoAntes = suma(pagosDelMes.filter((p) => p.mesFecha < t));
   const adelantos = suma(pagos.filter((p) => p.mesFecha === t && p.mesPago > t && t > config.ahorro.fechaCorte));
-  const porTarjeta = agruparPorTarjeta(config, deudas, previo, pagosDelMes, programados.filter((p) => p.mesPago === t), t);
+  const { grupos: porTarjeta, reserva } = agruparPorTarjeta(config, deudas, previo, pagosDelMes, programados.filter((p) => p.mesPago === t), t);
+  const reservaOcio = suma(reserva);
+  const tPlan = porTarjeta.reduce((a, g) => a + g.total, 0) + reservaOcio;
   const monto = val('tarjetas', tPlan);
   const pagado = suma(pagosDelMes);
   const tarjetas = {
     id: 'tarjetas', nombre: 'Pago de tarjetas', plan: tPlan, monto, ajustado: aj.tarjetas != null, deudas, consumoPrevio, previo, porTarjeta,
+    reservaOcio, reserva, faltaTarjetas: porTarjeta.reduce((a, g) => a + g.falta, 0),
     pagado, falta: Math.max(0, monto - pagado), pagadoAntes, adelantos,
     // Lo que sale de tu cuenta este mes por tarjetas: lo que se debe, menos lo que ya pagaste antes, más lo que adelantas para después.
     salida: monto - pagadoAntes + adelantos,
@@ -349,9 +376,14 @@ export function proyectar(config, escOverride, movs) {
   const a = { ...arranque(config) };
   // Ingresos que llegaron (con fecha hasta el mes del cierre) después de capturar tus saldos.
   const cobrosTrasCierre = suma(cobros.filter((c) => c.mesFecha <= config.ahorro.fechaCorte && (c.creado || 0) > cierreEn));
+  // Gastos con débito/efectivo del mes del cierre registrados después de capturar tus saldos.
+  const fuenteMovs = movs || proveedorMovs();
+  const esTarjeta = (c) => config.tarjetas.some((k) => k.id === c);
+  const efectivoTrasCierre = suma((fuenteMovs || []).filter((m) => m.tipo === 'gasto' && !m.deleted && m.fecha && !esTarjeta(m.cuenta) && m.fecha.slice(0, 7) <= config.ahorro.fechaCorte && (m.creado || 0) > cierreEn).map((m) => ({ monto: Number(m.monto) || 0 })));
   a.pagosTrasCierre = pagosTrasCierre;
   a.cobrosTrasCierre = cobrosTrasCierre;
-  a.general += cobrosTrasCierre - pagosTrasCierre;
+  a.efectivoTrasCierre = efectivoTrasCierre;
+  a.general += cobrosTrasCierre - pagosTrasCierre - efectivoTrasCierre;
   let general = a.general;
   let retiro = a.retiro;
   const porPagar = config.ahorro.tarjetasPorPagar || 0;

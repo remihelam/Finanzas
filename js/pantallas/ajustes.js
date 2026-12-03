@@ -6,6 +6,7 @@ import { saldosActuales, proyectar } from '../proyeccion.js';
 import { infoSync, onSync, entrar, registrarse, salir, sincronizar, guardarCredenciales } from '../sync.js';
 import { dinero, nombreMes, MESES_LARGOS, uid, fechaCorta, hoyIso, addMonths } from '../fechas.js';
 import { generarIcs } from '../recordatorios.js';
+import { explicaCorte, notaCorte } from '../modelo.js';
 
 const MESES_OPC = MESES_LARGOS.map((m, i) => html`<option value=${i + 1}>${m}</option>`);
 const n0 = (v) => (v == null ? 0 : v);
@@ -14,6 +15,7 @@ export function Mas({ ir }) {
   const [s, setS] = useState(infoSync());
   useEffect(() => onSync(setS), []);
   const items = [
+    ['deudas', '🧾', 'Lo que debo', 'Todo lo pendiente de tus tarjetas: qué es, si ya está pagado o programado'],
     ['tarjetas', '💳', 'Tarjetas', 'Lo que pagas cada mes, tarjeta por tarjeta'],
     ['ahorro', '🏦', 'Ahorros y metas', 'Saldos de tus cuentas y cierre de mes'],
     ['sueldo', '💼', 'Sueldo y bonos', 'Aumentos, PTU, aguinaldo, prima'],
@@ -87,7 +89,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
       ${m.tarjetas.reservaOcio > 0 && html`<span class="muted chico">Aparte: hasta ${dinero(m.tarjetas.reservaOcio)} de ocio que aún puedes gastar (se sumará a la tarjeta con la que lo pagues).</span>`}
       ${m.tarjetas.ajustado && html`<span class="muted chico">Incluye un ajuste manual de ${dinero(ajuste)} (calculado: ${dinero(calc)})</span>`}
     </div>
-    <p class="muted chico">Puedes adelantar pagos: toca una tarjeta → Pagar. El dinero sale de tu cuenta ese día y el pago del mes baja.</p>
+    <p class="muted chico">Puedes adelantar pagos: toca una tarjeta → Pagar. El dinero sale de tu cuenta ese día y el pago del mes baja. <button class="enlace" onClick=${() => ir('deudas')}>Ver todo lo que debo</button></p>
 
     <ul class="lista tarjeta lista-tarjetas">
       ${[...m.tarjetas.porTarjeta].map((g) => ({ g, v: estadoTarjeta(t, g) })).sort((a, b) => a.v.orden - b.v.orden).map(({ g, v }) => {
@@ -125,7 +127,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
                   const ca = cat.get(k.categoria) || { icono: '📦', nombre: 'Otros' };
                   const mov = movs.find((x) => x.id === k.id);
                   return html`<li><button class="compra-btn" disabled=${!mov} onClick=${() => mov && editarMovimiento(mov)}>
-                    <span>${fechaCorta(k.fecha)} · ${ca.icono} ${ca.nombre}${k.pagoMes ? ' · después del corte' : ''}${k.nota ? ' · ' + k.nota : ''}</span>
+                    <span>${fechaCorta(k.fecha)} · ${ca.icono} ${ca.nombre}${notaCorte(k.fecha, k.pagoMes) ? ' · ' + notaCorte(k.fecha, k.pagoMes) : ''}${k.nota ? ' · ' + k.nota : ''}</span>
                     <span class="num">${dinero(k.monto)} ✎</span>
                   </button></li>`;
                 })}
@@ -212,6 +214,7 @@ function EditarTarjeta({ config, id, onCerrar }) {
         <${Campo} etiqueta="Día de corte"><${Num} valor=${tj.corte} min="1" placeholder="—" onCambio=${(v) => upd((x) => { x.corte = v; })} /><//>
         <${Campo} etiqueta="Día límite de pago" ayuda="Si pones 30 o 31, en febrero se toma el último día."><${Num} valor=${tj.pago} min="1" placeholder="—" onCambio=${(v) => upd((x) => { x.pago = v; })} /><//>
       </div>
+      <p class="impacto"><span>${explicaCorte(tj)}</span></p>
       ${usos.length > 0 && html`<p class="muted chico">Cargas a esta tarjeta: ${usos.map((x) => x.nombre).join(', ')}.</p>`}
       <h4 class="sub">Deudas por mes</h4>
       ${deudas.length === 0 && html`<p class="muted chico">Sin deudas registradas.</p>`}

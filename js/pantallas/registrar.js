@@ -125,7 +125,7 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
       </div>
       ${tipo === 'gasto' && html`<div class="fila-fecha" role="group" aria-label="Con tarjeta se paga en">
         <span class="etq-fila">Con tarjeta se paga en</span>
-        ${[1, 2, 3].map((k) => {
+        ${(autoMes === mesCompra ? [0, 1, 2] : [1, 2, 3]).map((k) => {
           const mes = addMonths(mesCompra, k);
           return html`<button class=${'chip' + (mesElegido === mes && !otroMes ? ' activo' : '')} onClick=${() => { setPago(mes === autoMes ? null : mes); setOtroMes(false); }}>
             ${soloMes(mes)}${mes === autoMes ? html`<span class="chip-auto"> · auto</span>` : ''}
@@ -152,7 +152,10 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
 }
 
 export function EditarMov({ config, mov, onCerrar }) {
-  const [m, setM] = useState({ ...mov });
+  const [m, setM0] = useState({ ...mov });
+  // Al cambiar la fecha o la tarjeta, el mes de pago vuelve a calcularse con el corte de la tarjeta.
+  const setM = (y) => setM0((x) => (y.fecha !== x.fecha || y.cuenta !== x.cuenta ? { ...y, pagoMes: (y.fecha && mesDePagoAuto(config, y.cuenta, y.fecha)) || undefined } : y));
+  const autoPago = m.fecha ? mesDePagoAuto(config, m.cuenta, m.fecha) || addMonths(m.fecha.slice(0, 7), 1) : null;
   const cat = catalogo(config);
   const opcionesCat = [...cat.values()].filter((c) => (m.tipo === 'ingreso' ? c.grupo === 'ingreso' : c.grupo !== 'ingreso'));
   const cuentas = m.tipo === 'pago' ? config.tarjetas : cuentasPago(config);
@@ -192,10 +195,10 @@ export function EditarMov({ config, mov, onCerrar }) {
       ${m.tipo === 'pago' && html`<${Campo} etiqueta="Cubre el pago de" ayuda="El mes cuyo pago de tarjeta estás cubriendo (puedes adelantarlo).">
         <input type="month" value=${m.mesPago || m.fecha.slice(0, 7)} onInput=${(e) => e.target.value && setM({ ...m, mesPago: e.target.value })} />
       <//>`}
-      ${m.tipo === 'gasto' && config.tarjetas.some((x) => x.id === m.cuenta) && html`<${Campo} etiqueta="Se paga en" ayuda=${`Normalmente ${soloMes(addMonths(m.fecha.slice(0, 7), 1))}. Cámbialo si compraste después del corte de la tarjeta.`}>
-        <input type="month" value=${m.pagoMes || addMonths(m.fecha.slice(0, 7), 1)} onInput=${(e) => e.target.value && setM({ ...m, pagoMes: e.target.value })} />
+      ${m.tipo === 'gasto' && config.tarjetas.some((x) => x.id === m.cuenta) && html`<${Campo} etiqueta="Se paga en" ayuda=${`Según el corte de la tarjeta: ${soloMes(autoPago)}. Cámbialo solo si tu estado de cuenta dice otra cosa.`}>
+        <input type="month" value=${m.pagoMes || autoPago} onInput=${(e) => e.target.value && setM({ ...m, pagoMes: e.target.value })} />
       <//>`}
-      ${m.tipo === 'gasto' && m.fecha && html`<p class="impacto"><strong>Cuenta en tu presupuesto de ${soloMes(config.tarjetas.some((x) => x.id === m.cuenta) ? addMonths(m.pagoMes || addMonths(m.fecha.slice(0, 7), 1), -1) : m.fecha.slice(0, 7))}</strong></p>`}
+      ${m.tipo === 'gasto' && m.fecha && html`<p class="impacto"><strong>Cuenta en tu presupuesto de ${soloMes(config.tarjetas.some((x) => x.id === m.cuenta) ? addMonths(m.pagoMes || autoPago, -1) : m.fecha.slice(0, 7))}</strong></p>`}
       <${Campo} etiqueta="Nota"><input value=${m.nota || ''} onInput=${(e) => setM({ ...m, nota: e.target.value })} /><//>
       <p class="muted">Registrado: ${fechaCorta(mov.fecha)}</p>
       <div class="acciones">

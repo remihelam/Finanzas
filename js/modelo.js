@@ -39,12 +39,39 @@ export function mesConsumo(m) {
   return m.fecha.slice(0, 7);
 }
 
-// Mes en que se paga una compra con tarjeta: el que elegiste, o el que toca según el día de corte.
+// Mes en que se paga una compra con tarjeta, según su día de corte y su día de pago.
+// - Sin corte: lo de cada mes se paga el mes siguiente.
+// - El estado de cuenta que cierra el día de corte se paga el mismo mes si el día de pago es después
+//   del corte (Amex: corte 4, pago 10), o el mes siguiente si no (Banamex: corte 15, pago 5).
+// - Una compra después del corte entra en el estado de cuenta del mes siguiente.
 export function mesDePagoAuto(config, cuenta, fecha) {
   const tj = config.tarjetas.find((x) => x.id === cuenta);
   if (!tj) return null;
   const [y, m, d] = fecha.split('-').map(Number);
-  const salto = tj.corte && d > tj.corte ? 2 : 1;
+  let salto = 1;
+  if (tj.corte) {
+    const cierra = d > tj.corte ? 1 : 0; // 0: el corte de este mes; 1: el del mes siguiente
+    const pagaMismoMes = tj.pago && tj.pago > tj.corte;
+    salto = cierra + (pagaMismoMes ? 0 : 1);
+  }
   const total = y * 12 + (m - 1) + salto;
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+// Explicación en palabras del corte de una tarjeta.
+export function explicaCorte(tj) {
+  if (!tj || !tj.corte) return 'Sin día de corte: lo que compras cada mes se paga el mes siguiente.';
+  const pago = tj.pago ? `el día ${tj.pago}` : 'en la fecha de pago';
+  if (tj.pago && tj.pago > tj.corte) return `Lo que compres hasta el día ${tj.corte} se paga ${pago} de ese mismo mes (cuenta como gasto del mes anterior). Del ${tj.corte + 1} en adelante, ${pago} del mes siguiente.`;
+  return `Lo que compres hasta el día ${tj.corte} se paga ${pago} del mes siguiente. Del ${tj.corte + 1} en adelante, un mes después.`;
+}
+
+// Cómo se compara el mes de pago de una compra con lo normal (el mes siguiente a la compra).
+export function notaCorte(fecha, pagoMes) {
+  if (!pagoMes || !fecha) return '';
+  const [y, m] = fecha.split('-').map(Number);
+  const normal = `${m === 12 ? y + 1 : y}-${String((m % 12) + 1).padStart(2, '0')}`;
+  if (pagoMes > normal) return 'después del corte';
+  if (pagoMes < normal) return 'antes del corte: cuenta como gasto del mes anterior';
+  return '';
 }

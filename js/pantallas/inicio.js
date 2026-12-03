@@ -167,6 +167,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
         ${pagadas.length > 0 && html`<li class="fila"><span class="punto-estado ok" aria-hidden="true"></span><span class="fila-txt"><span class="fila-tit pagada">✓ Pagadas</span><span class="fila-sub">${pagadas.map(({ g }) => g.nombre).join(', ')}</span></span><span class="fila-monto pos">${dinero(pagadas.reduce((a, { g }) => a + g.total, 0))}</span></li>`}
         <li class="fila fila-total"><span class="fila-txt">Te falta pagar</span><span class="fila-monto">${dinero(fT.tarjetas.faltaTarjetas)}</span></li>
         ${fT.tarjetas.reservaOcio > 0 && html`<li class="fila"><span class="fila-txt fila-sub">Aparte, ocio que aún puedes gastar</span><span class="fila-monto fila-sub">${dinero(fT.tarjetas.reservaOcio)}</span></li>`}
+        <li><button class="enlace" onClick=${() => ir('deudas')}>Ver todo lo que debo, mes por mes →</button></li>
       </ul>
     <//>`}
 

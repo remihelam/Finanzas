@@ -10,10 +10,11 @@ import { Movimientos } from './pantallas/movimientos.js';
 import { Plan } from './pantallas/plan.js';
 import { Disponible } from './pantallas/disponible.js';
 import { Registrar, EditarMov } from './pantallas/registrar.js';
+import { Deudas } from './pantallas/deudas.js';
 import { Mas, Tarjetas, Ahorro, Sueldo, Fijos, Ocio, Escenarios, Recordatorios, Cuenta, Respaldo, textoSync } from './pantallas/ajustes.js';
 
 // Cambia junto con version.json y sw.js en cada publicación.
-const VERSION_APP = 'finanzas-v19';
+const VERSION_APP = 'finanzas-v20';
 
 const leerRuta = () => (location.hash || '#inicio').slice(1);
 
@@ -97,7 +98,7 @@ function App() {
   const ir = (r) => (location.hash = '#' + r);
   const abrirRegistro = (prellenado) => setRegistro(prellenado || {});
   const props = { config, movs, ir, ruta, abrirRegistro, editar: setEditando };
-  const pantallas = { inicio: Inicio, disponible: Disponible, movs: Movimientos, plan: Plan, meses: Plan, mas: Mas, tarjetas: Tarjetas, ahorro: Ahorro, sueldo: Sueldo, fijos: Fijos, ocio: Ocio, escenarios: Escenarios, recordatorios: Recordatorios, cuenta: Cuenta, respaldo: Respaldo };
+  const pantallas = { inicio: Inicio, disponible: Disponible, movs: Movimientos, plan: Plan, meses: Plan, mas: Mas, deudas: Deudas, tarjetas: Tarjetas, ahorro: Ahorro, sueldo: Sueldo, fijos: Fijos, ocio: Ocio, escenarios: Escenarios, recordatorios: Recordatorios, cuenta: Cuenta, respaldo: Respaldo };
   const P = pantallas[ruta] || Inicio;
   const seccion = SECCION[ruta] || (pantallas[ruta] ? 'mas' : 'inicio');
 

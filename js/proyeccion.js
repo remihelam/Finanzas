@@ -356,6 +356,33 @@ export function arranque(config) {
   return { ...s, pendientes, general: s.general - pendientes, enCuentas: s.general };
 }
 
+// Dinero que tienes hoy en tus cuentas (sin retiro): lo que capturaste al cierre (o el saldo real
+// que anotaste después) más lo que entró y menos lo que salió desde entonces: pagos de tarjeta
+// hechos y gastos con débito/efectivo. Los pagos programados no cuentan hasta que los confirmas.
+export function efectivoHoy(config, movs) {
+  const cierreEn = config.ahorro.cierreEn || 0;
+  const cuentas = saldosActuales(config).general;
+  const ancla = config.efectivoReal && config.efectivoReal.al > cierreEn ? config.efectivoReal : null;
+  const esTarjeta = (c) => config.tarjetas.some((k) => k.id === c);
+  const vivos = (movs || []).filter((m) => !m.deleted && m.fecha && !(m.tipo === 'pago' && m.programado));
+  const efecto = (m) => {
+    const n = Number(m.monto) || 0;
+    if (m.tipo === 'ingreso') return n;
+    if (m.tipo === 'pago') return -n;
+    if (m.tipo === 'gasto' && !esTarjeta(m.cuenta)) return -n;
+    return 0;
+  };
+  const entre = (desde, hasta) => vivos.filter((m) => (m.creado || 0) > desde && (m.creado || 0) <= hasta);
+  const desde = ancla ? ancla.al : cierreEn;
+  const base = ancla ? ancla.monto : cuentas;
+  const despues = entre(desde, Infinity);
+  const entradas = despues.filter((m) => efecto(m) > 0).reduce((a, m) => a + efecto(m), 0);
+  const salidas = -despues.filter((m) => efecto(m) < 0).reduce((a, m) => a + efecto(m), 0);
+  // Diferencia entre el saldo real que anotaste y lo que la app calculaba en ese momento (para la proyección).
+  const calculadoAlAnclar = ancla ? cuentas + entre(cierreEn, ancla.al).reduce((a, m) => a + efecto(m), 0) : null;
+  return { monto: base + entradas - salidas, base, entradas, salidas, ancla, diferencia: ancla ? ancla.monto - calculadoAlAnclar : 0, desde };
+}
+
 export function reparto(general, metas) {
   const fondo = Math.min(Math.max(general, 0), metas.fondo);
   const enganche = Math.max(0, general - metas.fondo);
@@ -384,6 +411,9 @@ export function proyectar(config, escOverride, movs) {
   a.cobrosTrasCierre = cobrosTrasCierre;
   a.efectivoTrasCierre = efectivoTrasCierre;
   a.general += cobrosTrasCierre - pagosTrasCierre - efectivoTrasCierre;
+  // Si anotaste cuánto tienes de verdad, la proyección arranca corregida por la diferencia.
+  a.ajusteReal = efectivoHoy(config, fuenteMovs).diferencia;
+  a.general += a.ajusteReal;
   let general = a.general;
   let retiro = a.retiro;
   const porPagar = config.ahorro.tarjetasPorPagar || 0;

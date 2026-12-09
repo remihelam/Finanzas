@@ -1,7 +1,7 @@
-import { html, useState, Tarjeta, Barra, toast } from '../ui.js';
+import { html, useState, Tarjeta, Barra, Hoja, Campo, Num, toast } from '../ui.js';
 import { PagarTarjeta, confirmarProgramado } from './pagar.js';
 import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, flujoDelMes, mesDeTarjetas, venceInfo, estadoTarjeta } from '../calculos.js';
-import { proyectar, pagosProgramados } from '../proyeccion.js';
+import { proyectar, pagosProgramados, efectivoHoy } from '../proyeccion.js';
 import { editarConfig, agregarMov, borrarMov, editarMov } from '../store.js';
 import { ocioDelMes } from './disponible.js';
 import { dinero, dineroCorto, nombreMes, ymActual, addMonths, hoyIso, fechaCorta } from '../fechas.js';
@@ -31,8 +31,11 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
     ? (config.ahorro.pendientes || []).map((p, i) => ({ tipo: 'corte', i, ...p }))
     : [
         ...r.fijos.filter((f) => f.pago !== 'tarjeta' && !f.pagado && f.monto > 0).map((f) => ({ tipo: 'fijo', ...f })),
-        ...config.deudas.filter((d) => d.mes === t && !d.pagada).map((d) => ({ tipo: 'deuda', ...d, nombre: `${(config.tarjetas.find((x) => x.id === d.tarjeta) || {}).nombre || 'Tarjeta'}: ${d.concepto}` })),
       ].sort((a, b) => (a.dia || 99) - (b.dia || 99));
+  const pagarFijo = (p) => {
+    const id = agregarMov({ tipo: 'gasto', categoria: p.id, monto: p.monto, cuenta: 'efectivo', fecha: hoyIso(), nota: `${p.nombre} de ${mesCorto(t)}` });
+    toast(`${p.nombre}: ${dinero(p.monto)} pagado`, { texto: 'Deshacer', fn: () => borrarMov(id) });
+  };
 
   // Pagar un pendiente del cierre: sale de tu cuenta de nómina, así el arranque no cambia.
   const pagarPendiente = (p) => {
@@ -68,7 +71,12 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
     ...fT.bonos.map((b) => {
       const r = fT.recibidos.filter((c) => c.categoria === b.id).reduce((a, c) => a + c.monto, 0);
       const completo = r >= b.monto - 1;
-      return { id: b.id, categoria: b.id, nombre: b.nombre, monto: completo || r <= 0 ? b.monto : b.monto - r, recibido: completo, sub: r > 0 && !completo ? `Ya llegaron ${dinero(r)} · falta ${dinero(b.monto - r)}` : 'Bono' };
+      const partes = b.nombre.split('+').map((x) => x.trim()).filter(Boolean);
+      const parcial = r > 0 && !completo;
+      const falta = parcial && partes.length > 1 ? partes.slice(1).join(' + ') : null;
+      const nombre = falta ? falta.charAt(0).toUpperCase() + falta.slice(1) : b.nombre;
+      const sub = parcial ? (falta ? `${partes[0]} ya llegó (${dinero(r)}); solo falta esto` : `Ya llegaron ${dinero(r)} · falta ${dinero(b.monto - r)}`) : 'Bono';
+      return { id: b.id, categoria: b.id, nombre, monto: parcial ? b.monto - r : b.monto, recibido: completo, sub };
     }),
   ] : [];
   const recibir = (x) => {
@@ -85,6 +93,9 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
     html`<div class="aviso aviso-info"><span>📝 Hoy no has registrado gastos.</span><button class="btn btn-chico" onClick=${() => abrirRegistro()}>Registrar</button></div>`}
     ${config.ahorro.fechaCorte < cierre &&
     html`<div class="aviso aviso-info"><span>📅 Actualiza tus saldos al cierre de ${nombreMes(cierre, true)}.</span><button class="btn btn-chico" onClick=${() => ir('ahorro')}>Actualizar</button></div>`}
+
+    <${TuDinero} config=${config} movs=${movs} mt=${mt} fT=${fT} pendientes=${enCorte ? [] : pendientes} ingresos=${ingresosMes} cat=${cat}
+      onPagarFijo=${pagarFijo} onRecibir=${recibir} ir=${ir} cierreMes=${sig && sig.t === mt ? sig.general : null} />
 
     ${principal && html`<section class="hero">
       <p class="hero-etq">Te quedan para ${principal.nombre.toLowerCase()} en ${mesCorto(t)}</p>
@@ -128,16 +139,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       <button class="btn btn-chico" onClick=${() => ir('meses')}>Revisar</button>
     </div>`}
 
-    ${sig && html`<section class="kpis-caja">
-      <h3 class="kpis-cab">${nombreMes(sig.t, true)} de un vistazo</h3>
-      <div class="kpis">
-        <button class="kpi" onClick=${() => ir('ahorro')}><span class="kpi-etq">Arrancas con</span><strong>${cifra(sig.saldoInicial)}</strong></button>
-        <button class="kpi" onClick=${() => ir('tarjetas')}><span class="kpi-etq">${sig.tarjetas.pagado ? 'Falta tarjetas' : 'Pagas de tarjetas'}</span><strong>${cifra(sig.tarjetas.faltaTarjetas)}</strong></button>
-        <button class="kpi" onClick=${() => ir('meses')}><span class="kpi-etq">Cierras con</span><strong class=${sig.general < 0 ? 'neg' : 'pos'}>${cifra(sig.general)}</strong></button>
-      </div>
-    </section>`}
-
-    ${pendientes.length > 0 &&
+    ${enCorte && pendientes.length > 0 &&
     html`<${Tarjeta} titulo=${'Por pagar en ' + mesCorto(t)}>
       <ul class="lista lista-pend">
         ${pendientes.map(
@@ -176,17 +178,6 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       </ul>
     <//>`}
 
-    ${ingresosMes.length > 0 && html`<${Tarjeta} titulo=${'Ingresos de ' + mesCorto(mt)}>
-      <ul class="lista lista-compacta lista-pagos">
-        ${ingresosMes.map((x) => html`<li class="fila">
-          <span class=${'punto-estado ' + (x.recibido ? 'ok' : '')} aria-hidden="true"></span>
-          <span class="fila-txt"><span class=${'fila-tit' + (x.recibido ? ' pagada' : '')}>${x.recibido ? '✓ ' : ''}${x.nombre}</span>${x.sub && html`<span class="fila-sub">${x.sub}</span>`}</span>
-          <span class=${'fila-monto' + (x.recibido ? ' pos' : '')}>${dinero(x.monto)}</span>
-          ${!x.recibido && html`<button class="btn btn-chico" onClick=${() => recibir(x)}>Ya llegó</button>`}
-        </li>`)}
-        <li class="fila fila-total"><span class="fila-txt">Te falta recibir</span><span class="fila-monto">${dinero(ingresosMes.filter((x) => !x.recibido).reduce((a, x) => a + x.monto, 0))}</span></li>
-      </ul>
-    <//>`}
     ${pagar && html`<${PagarTarjeta} config=${config} tarjeta=${pagar} mesPago=${mt} onCerrar=${() => setPagar(null)} />`}
 
     <${Tarjeta} titulo="Mis metas" accion=${html`<button class="enlace" onClick=${() => ir('plan')}>Plan</button>`}>
@@ -220,4 +211,69 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
       </ul>
     <//>`}
   </div>`;
+}
+
+// Cuánto dinero tienes hoy, qué falta pagar y recibir este mes, y con cuánto te quedarías.
+function TuDinero({ config, movs, mt, fT, pendientes, ingresos, cat, onPagarFijo, onRecibir, ir, cierreMes }) {
+  const [ajustar, setAjustar] = useState(false);
+  const e = efectivoHoy(config, movs);
+  const tarjetasFalta = fT.tarjetas.faltaTarjetas;
+  const nTarjetas = fT.tarjetas.porTarjeta.filter((g) => g.id && g.falta > 0).length;
+  const retiro = fT.retiro && fT.retiro.monto > 0 ? fT.retiro.monto : 0;
+  const fijos = pendientes.filter((p) => p.tipo === 'fijo');
+  const faltaPagar = tarjetasFalta + fijos.reduce((a, p) => a + p.monto, 0) + retiro;
+  const porRecibir = ingresos.filter((x) => !x.recibido);
+  const faltaRecibir = porRecibir.reduce((a, x) => a + x.monto, 0);
+  const quedaria = e.monto - faltaPagar + faltaRecibir;
+  const nombres = config.ahorro.cuentas.filter((c) => c.destino !== 'retiro').map((c) => c.nombre.split(' ')[0]).join(', ');
+  return html`<section class="dinero">
+    <div class="dinero-top">
+      <div>
+        <p class="hero-etq">Tienes hoy en tus cuentas</p>
+        <p class=${'hero-num ' + (e.monto < 0 ? 'negativo' : '')}>${dinero(e.monto)}</p>
+      </div>
+      <button class="enlace" onClick=${() => setAjustar(true)}>¿No cuadra?</button>
+    </div>
+    <p class="muted chico">En ${nombres}. ${e.ancla ? `Tomando el saldo que anotaste el ${fechaCorta(e.ancla.fecha)} (${dinero(e.ancla.monto)})` : 'Desde tu último cierre'}: entró ${dinero(e.entradas)} y salió ${dinero(e.salidas)}. Baja cada vez que registras un pago o un gasto con débito.</p>
+    <ul class="lista lista-compacta dinero-lista">
+      <li class="fila sub-cab"><span class="fila-txt">Falta pagar en ${mesCorto(mt)}</span><span class="fila-monto">−${dinero(faltaPagar)}</span></li>
+      ${tarjetasFalta > 0 && html`<li><button class="fila fila-btn" onClick=${() => ir('deudas')}>
+        <span class="fila-txt"><span class="fila-tit">💳 Tarjetas</span><span class="fila-sub">${nTarjetas} ${nTarjetas === 1 ? 'tarjeta' : 'tarjetas'} por pagar · detalle abajo</span></span>
+        <span class="fila-monto">${dinero(tarjetasFalta)}</span></button></li>`}
+      ${fijos.map((p) => html`<li class="fila">
+        <span class="fila-txt"><span class="fila-tit">${(cat.get(p.id) || {}).icono || '📌'} ${p.nombre}</span><span class="fila-sub">${p.dia ? `Día ${p.dia} · ` : ''}con débito; si ya lo pagaste, márcalo</span></span>
+        <span class="fila-monto">${dinero(p.monto)}</span>
+        <button class="btn btn-chico" onClick=${() => onPagarFijo(p)}>Ya lo pagué</button>
+      </li>`)}
+      ${retiro > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">🧓 Apartar para retiro</span></span><span class="fila-monto">${dinero(retiro)}</span></li>`}
+      ${faltaPagar <= 0 && html`<li class="fila"><span class="fila-txt fila-sub">✓ Ya pagaste todo lo de ${mesCorto(mt)}</span></li>`}
+      <li class="fila sub-cab"><span class="fila-txt">Falta recibir en ${mesCorto(mt)}</span><span class="fila-monto pos">+${dinero(faltaRecibir)}</span></li>
+      ${porRecibir.map((x) => html`<li class="fila">
+        <span class="fila-txt"><span class="fila-tit">${x.categoria === 'i-sueldo' ? '💼' : '🎁'} ${x.nombre}</span><span class="fila-sub">${x.sub}</span></span>
+        <span class="fila-monto">${dinero(x.monto)}</span>
+        <button class="btn btn-chico" onClick=${() => onRecibir(x)}>Ya llegó</button>
+      </li>`)}
+      ${ingresos.filter((x) => x.recibido).length > 0 && html`<li class="fila"><span class="fila-txt fila-sub">✓ Ya llegó: ${ingresos.filter((x) => x.recibido).map((x) => x.nombre.toLowerCase()).join(', ')}</span></li>`}
+      ${faltaRecibir <= 0 && porRecibir.length === 0 && html`<li class="fila"><span class="fila-txt fila-sub">Ya te llegó todo lo de ${mesCorto(mt)}</span></li>`}
+      <li class="fila fila-total"><span class="fila-txt">Te quedaría al cerrar ${mesCorto(mt)}<span class="fila-sub">Si no gastas nada más con débito</span></span><span class=${'fila-monto grande ' + (quedaria < 0 ? 'neg' : 'pos')}>${dinero(quedaria)}</span></li>
+    </ul>
+    ${cierreMes != null && Math.abs(cierreMes - quedaria) > 1000 && html`<p class="muted chico">En el Plan cierras ${mesCorto(mt)} con ${dinero(cierreMes)}: además de esto cuenta el ocio que aún puedes gastar y los rendimientos.</p>`}
+    ${ajustar && html`<${AjustarEfectivo} actual=${e.monto} onCerrar=${() => setAjustar(false)} />`}
+  </section>`;
+}
+
+function AjustarEfectivo({ actual, onCerrar }) {
+  const [v, setV] = useState(Math.round(actual));
+  const guardar = () => {
+    editarConfig((c) => { c.efectivoReal = { monto: Number(v) || 0, al: Date.now(), fecha: hoyIso() }; });
+    toast(`Dinero hoy: ${dinero(v)}`);
+    onCerrar();
+  };
+  return html`<${Hoja} titulo="¿Cuánto tienes hoy?" onCerrar=${onCerrar}>
+    <div class="form">
+      <${Campo} etiqueta="Suma de tus cuentas hoy (Revolut, DiDi, BBVA…)" ayuda="Sin contar retiro ni lo que debes en tarjetas."><${Num} valor=${v} onCambio=${setV} /><//>
+      <p class="impacto"><strong>Desde ahora se parte de este monto.</strong><span>Cada pago o gasto con débito que registres lo baja, y cada ingreso lo sube. La proyección también se corrige por la diferencia (${dinero((Number(v) || 0) - actual)}).</span></p>
+      <div class="acciones"><button class="btn" onClick=${onCerrar}>Cancelar</button><button class="btn btn-primario" onClick=${guardar}>Guardar</button></div>
+    </div>
+  <//>`;
 }

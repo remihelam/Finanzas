@@ -464,3 +464,11 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .cab-deuda h3 { font-size: 17px; }
 .cab-monto { font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .estimado { color: var(--tinta-2); font-style: italic; font-weight: 400; }
+
+/* ---------- Tu dinero hoy ---------- */
+.dinero { background: var(--superficie); border: 1px solid var(--borde); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.dinero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.dinero-lista .sub-cab { font-weight: 600; border-bottom: none; padding-top: 12px; min-height: 0; }
+.dinero-lista .sub-cab .fila-txt { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tinta-2); }
+.lista-pagos .fila-monto { display: flex; flex-direction: column; align-items: flex-end; }
+.lista-pagos .fila-monto .fila-sub { font-weight: 400; font-size: 11px; }

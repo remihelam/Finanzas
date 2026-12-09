@@ -1,6 +1,6 @@
 // Cálculos sobre lo real (movimientos registrados) comparado con el plan.
 import { flujoMes, proyectar, saldosActuales, reparto, arranque, indexarGastos, escenarioActivo, montoFijo } from './proyeccion.js';
-import { categoriasVariables, mesConsumo } from './modelo.js';
+import { categoriasVariables, mesConsumo, EXTRA } from './modelo.js';
 import { diasEnMes, hoyIso, ymActual, addMonths, nombreMes, dinero, fechaCorta } from './fechas.js';
 
 const suma = (xs) => xs.reduce((a, m) => a + (Number(m.monto) || 0), 0);
@@ -9,6 +9,7 @@ export function catalogo(config) {
   const cat = new Map();
   for (const c of categoriasVariables(config)) cat.set(c.id, { ...c, grupo: 'variable' });
   for (const f of config.fijos) cat.set(f.id, { id: f.id, nombre: f.nombre, icono: f.icono || '📌', grupo: 'fijo' });
+  cat.set(EXTRA, { id: EXTRA, nombre: 'Extraordinario', icono: '⚡', grupo: 'extra' });
   cat.set('i-sueldo', { id: 'i-sueldo', nombre: 'Quincena', icono: '💼', grupo: 'ingreso' });
   for (const b of config.bonos) cat.set(b.id, { id: b.id, nombre: b.nombre, icono: '🎁', grupo: 'ingreso' });
   cat.set('i-extra', { id: 'i-extra', nombre: 'Ingreso extra', icono: '➕', grupo: 'ingreso' });
@@ -152,6 +153,7 @@ export function detalleConsumo(x) {
     if (x.cerrado) return x.noGastado ? `Mes cerrado: no gastaste ${dinero(x.noGastado)} (se queda en tu ahorro)` : 'Mes cerrado';
     return `Presupuesto ${dinero(x.presupuesto)} − ya usado ${dinero(x.gastado)}`;
   }
+  if (x.esExtra) return 'Gasto extraordinario: no sale de tu ocio';
   if (x.registrado) return 'Pago registrado';
   return null;
 }

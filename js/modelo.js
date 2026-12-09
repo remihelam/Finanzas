@@ -17,6 +17,10 @@ export function migrar(c) {
   return x;
 }
 
+// Gasto extraordinario: una compra única que no es ocio ni gasto fijo. Cuenta tal cual en la
+// cuenta o tarjeta con que la pagaste (no baja ningún presupuesto).
+export const EXTRA = 'g-extra';
+
 // Todas las categorías de gasto variable (de todos los presupuestos).
 export function categoriasVariables(config) {
   return config.presupuestos.flatMap((p) => p.categorias.map((c) => ({ ...c, presupuesto: p.id })));

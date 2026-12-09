@@ -2,7 +2,7 @@
 // lo que consumes con tarjeta en un mes sale de tu cuenta al mes siguiente.
 // Es puro (no toca pantalla ni almacenamiento) para poder probarlo aparte.
 import { addMonths, parseYm, vecesMes, rangoMeses, ymActual } from './fechas.js';
-import { mesConsumo } from './modelo.js';
+import { mesConsumo, EXTRA } from './modelo.js';
 
 export function escenarioActivo(config) {
   return config.escenarios[config.escenario] || config.escenarios.base;
@@ -164,10 +164,20 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     }
   }
 
+  // Gastos extraordinarios: un renglón por compra, en la cuenta o tarjeta con que la pagaste.
+  const extras = gastos.filter((g) => g.categoria === EXTRA).map((g) => {
+    const monto = Number(g.monto) || 0;
+    return {
+      ref: EXTRA, id: EXTRA + '@' + g.id, nombre: g.nota || 'Gasto extraordinario', icono: '⚡', esExtra: true,
+      ...pagoDe(tarjetaDe(g.cuenta) || 'efectivo'), monto, real: monto, plan: monto, registrado: true, editable: false,
+      compras: [{ id: g.id, fecha: g.fecha, categoria: g.categoria, monto, nota: g.nota, pagoMes: g.pagoMes, creado: g.creado || 0 }],
+    };
+  });
+
   const deCategoria = new Map();
   for (const p of config.presupuestos) for (const c of p.categorias) deCategoria.set(c.id, p.id);
   const fijoIds = new Set(config.fijos.map((f) => f.id));
-  const huerfanos = gastos.filter((g) => !fijoIds.has(g.categoria) && !deCategoria.has(g.categoria));
+  const huerfanos = gastos.filter((g) => g.categoria !== EXTRA && !fijoIds.has(g.categoria) && !deCategoria.has(g.categoria));
   const presupuestos = config.presupuestos.map((p, n) => {
     const montoP = val(p.id, presupuestoPlan(p, t, esc));
     const reales = gastos.filter((g) => deCategoria.get(g.categoria) === p.id || (n === 0 && huerfanos.includes(g)));
@@ -202,9 +212,10 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     return items;
   }).flat();
 
-  const todos = [...fijos, ...presupuestos];
+  const todos = [...fijos, ...extras, ...presupuestos];
   return {
     fijos,
+    extras,
     presupuestos,
     debito: todos.filter((x) => x.pago !== 'tarjeta'),
     tarjeta: todos.filter((x) => x.pago === 'tarjeta' && x.monto > 0),

@@ -2,7 +2,7 @@
 import { html, useState, Hoja, Seg, Campo, toast } from '../ui.js';
 import { agregarMov, editarMov, borrarMov, getState, movimientos } from '../store.js';
 import { catalogo, cuentasPago, pagoSugerido, resumenMes, mesDeTarjetas } from '../calculos.js';
-import { mesConsumo, mesDePagoAuto } from '../modelo.js';
+import { mesConsumo, mesDePagoAuto, EXTRA } from '../modelo.js';
 import { dinero, hoyIso, fechaCorta, nombreMes, addMonths } from '../fechas.js';
 
 const soloMes = (t) => nombreMes(t, true).split(' ')[0];
@@ -52,6 +52,7 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
       return { mes: mesP, texto: `Sale de tu presupuesto de ${soloMes(mesP)}`, detalle: queda >= 0 ? `Te quedarían ${dinero(queda)} de ${dinero(r ? r.monto : 0)}` : `Te pasarías por ${dinero(-queda)}`, alerta: queda < 0 };
     }
     if (fijo) return { mes: mesP, texto: `Cuenta como ${fijo.nombre} de ${soloMes(mesP)}`, detalle: null };
+    if (categoria === EXTRA) return { mes: mesP, texto: 'Gasto extraordinario: no sale de tu ocio', detalle: `Con tarjeta se suma a su pago de ${soloMes(mesElegido)} y baja lo que te queda ese mes. Con débito sale hoy de tu cuenta.` };
     return null;
   })();
 
@@ -109,7 +110,12 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
           <h4 class="sub">Gastos fijos</h4>
           <div class="rejilla">
             ${fijos.map((c) => html`<button class="opcion opcion-sec" onClick=${() => { setCategoria(c.id); setPaso(3); }}><span class="op-ico">${c.icono || '📌'}</span>${c.nombre}</button>`)}
-          </div>`
+          </div>
+          <h4 class="sub">Fuera de presupuesto</h4>
+          <div class="rejilla">
+            <button class="opcion opcion-sec" onClick=${() => { setCategoria(EXTRA); setPaso(3); }}><span class="op-ico">⚡</span>Extraordinario</button>
+          </div>
+          <p class="muted chico">Extraordinario: una compra única que no es ocio ni gasto fijo. Se suma a la tarjeta con que la pagues, sin tocar tu ocio.</p>`
         : html`<div class="rejilla">
             ${ingresos.map((c) => html`<button class="opcion" onClick=${() => { setCategoria(c.id); setPaso(3); }}><span class="op-ico">${c.icono}</span>${c.nombre}</button>`)}
           </div>`}
@@ -146,7 +152,7 @@ export function Registrar({ config, onCerrar, tipoInicial = 'gasto', prellenado 
           (c) => html`<button class=${'opcion' + (tipo === 'gasto' && c.id === sugerida ? ' sugerida' : '')} onClick=${() => guardar(c.id)}><span class="op-ico">${c.icono}</span>${c.nombre}${tipo === 'gasto' && c.id === sugerida ? html`<span class="op-usual">usual</span>` : ''}</button>`
         )}
       </div>
-      ${tipo === 'gasto' && html`<p class="muted chico">Con débito sale de tu cuenta hoy y cuenta en tu presupuesto de ${soloMes(mesCompra)}.</p>`}
+      ${tipo === 'gasto' && html`<p class="muted chico">${categoria === EXTRA ? 'Con débito sale de tu cuenta hoy.' : `Con débito sale de tu cuenta hoy y cuenta en tu presupuesto de ${soloMes(mesCompra)}.`}</p>`}
     </div>`}
   <//>`;
 }
@@ -198,7 +204,8 @@ export function EditarMov({ config, mov, onCerrar }) {
       ${m.tipo === 'gasto' && config.tarjetas.some((x) => x.id === m.cuenta) && html`<${Campo} etiqueta="Se paga en" ayuda=${`Según el corte de la tarjeta: ${soloMes(autoPago)}. Cámbialo solo si tu estado de cuenta dice otra cosa.`}>
         <input type="month" value=${m.pagoMes || autoPago} onInput=${(e) => e.target.value && setM({ ...m, pagoMes: e.target.value })} />
       <//>`}
-      ${m.tipo === 'gasto' && m.fecha && html`<p class="impacto"><strong>Cuenta en tu presupuesto de ${soloMes(config.tarjetas.some((x) => x.id === m.cuenta) ? addMonths(m.pagoMes || autoPago, -1) : m.fecha.slice(0, 7))}</strong></p>`}
+      ${m.tipo === 'gasto' && m.fecha && m.categoria === EXTRA && html`<p class="impacto"><strong>Gasto extraordinario: no sale de tu ocio</strong><span>${config.tarjetas.some((x) => x.id === m.cuenta) ? `Se suma a tu pago de ${soloMes(m.pagoMes || autoPago)}.` : 'Sale de tu cuenta el día de la compra.'}</span></p>`}
+      ${m.tipo === 'gasto' && m.fecha && m.categoria !== EXTRA && html`<p class="impacto"><strong>Cuenta en tu presupuesto de ${soloMes(config.tarjetas.some((x) => x.id === m.cuenta) ? addMonths(m.pagoMes || autoPago, -1) : m.fecha.slice(0, 7))}</strong></p>`}
       <${Campo} etiqueta="Nota"><input value=${m.nota || ''} onInput=${(e) => setM({ ...m, nota: e.target.value })} /><//>
       <p class="muted">Registrado: ${fechaCorta(mov.fecha)}</p>
       <div class="acciones">

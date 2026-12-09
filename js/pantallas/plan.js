@@ -1,7 +1,6 @@
 import { html, useState, useRef, useEffect, Tarjeta, Seg, Hoja, Num, toast } from '../ui.js';
 import { proyectar, resumenAnual } from '../proyeccion.js';
 import { detalleConsumo, catalogo, nombreCuenta } from '../calculos.js';
-import { mesConsumo } from '../modelo.js';
 import { editarConfig } from '../store.js';
 import { dinero, dineroCorto, nombreMes, parseYm, addMonths, fechaCorta } from '../fechas.js';
 
@@ -167,21 +166,21 @@ function MesPorMes({ config, ir, movs, editar }) {
   const toggle = (k) => setAbiertos({ ...abiertos, [k]: !abiertos[k] });
   const esPrimero = i === 0;
 
-  // Ocio del mes anterior (se paga en este): separado del resto de las tarjetas.
-  const ocioCargado = m.tarjetas.porTarjeta.reduce((a, g) => a + g.consumo.filter((x) => x.esPresupuesto).reduce((s, x) => s + x.monto, 0), 0);
+  // Cada tarjeta muestra todo lo que le pagas (deudas, fijos y el ocio ya gastado con ella).
+  // El grupo de ocio solo suma lo que aún no gastas, para no contar dos veces.
+  const esOcio = (x) => x.esPresupuesto && x.tipoLinea !== 'porGastar';
+  const ocioDe = (g) => g.consumo.filter(esOcio).reduce((s, x) => s + x.monto, 0);
+  const ocioCargado = m.tarjetas.porTarjeta.reduce((a, g) => a + ocioDe(g), 0);
   const ocioPorGastar = m.tarjetas.reservaOcio || 0;
-  const ocioTotal = ocioCargado + ocioPorGastar;
+  const reservaItem = (m.tarjetas.reserva || [])[0];
+  const presupuestoOcio = reservaItem ? reservaItem.presupuesto : null;
+  const gastadoOcio = reservaItem ? reservaItem.gastado : ocioCargado;
+  const ocioEnEfectivo = Math.max(0, gastadoOcio - ocioCargado);
   const presu = config.presupuestos[0];
-  const catsOcio = new Set(config.presupuestos.flatMap((p) => p.categorias.map((c) => c.id)));
-  // Lo registrado antes de anotar un saldo real ya va dentro de ese saldo (en "Tarjetas").
-  const anclas = (config.saldosReales || {})[m.t] || {};
-  const absorbido = (g) => anclas[g.cuenta] && anclas[g.cuenta].monto != null && (g.creado || 0) <= anclas[g.cuenta].al;
-  const ocioDeAnt = (movs || []).filter((g) => g.tipo === 'gasto' && catsOcio.has(g.categoria) && mesConsumo(g) === ant && config.tarjetas.some((k) => k.id === g.cuenta));
-  const gastosOcio = ocioDeAnt.filter((g) => !absorbido(g)).sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
-  const nAbsorbidos = ocioDeAnt.length - gastosOcio.length;
   const cat = catalogo(config);
-  const tarjetasSinOcio = m.tarjetas.salida - ocioTotal;
+  const tarjetasTotal = m.tarjetas.salida - ocioPorGastar;
   const usual = presu && presu.pago === 'tarjeta' ? nombreCuenta(config, presu.tarjeta) : 'tu tarjeta';
+  const porTarjetaOcio = m.tarjetas.porTarjeta.map((g) => ({ nombre: g.nombre, monto: ocioDe(g) })).filter((x) => x.monto > 0);
 
   return html`
     <div class="tira" ref=${tira}>
@@ -208,32 +207,36 @@ function MesPorMes({ config, ir, movs, editar }) {
         <${Grupo} etiqueta="Sale de tu cuenta" signo="−" monto=${m.salidasDebito} abierto=${abiertos.cuenta} onToggle=${() => toggle('cuenta')}>
           ${m.consumo.debito.filter((x) => x.monto > 0 || x.editable).map((x) => html`<${Linea} item=${x} signo="−" onEditar=${setEdit} sub=${detalleConsumo(x)} />`)}
         <//>
-        <${Grupo} etiqueta="Tarjetas: deudas y fijos" signo="−" monto=${tarjetasSinOcio} abierto=${abiertos.tarjetas} onToggle=${() => toggle('tarjetas')}>
+        <${Grupo} etiqueta=${html`Tarjetas<span class="fila-sub">Lo que pagas a cada una, con el ocio ya gastado</span>`} signo="−" monto=${tarjetasTotal} abierto=${abiertos.tarjetas} onToggle=${() => toggle('tarjetas')}>
           ${m.tarjetas.porTarjeta.map((g) => {
-            const sinOcio = g.consumo.filter((c) => !c.esPresupuesto);
-            const total = g.deudas.reduce((a, d) => a + d.monto, 0) + sinOcio.reduce((a, c) => a + c.monto, 0);
-            if (!total && !g.anclado) return null;
+            const otros = g.consumo.filter((c) => !esOcio(c));
+            const ocio = g.consumo.filter(esOcio);
+            const compras = ocio.flatMap((c) => c.compras || []).sort((x, y) => (x.fecha < y.fecha ? 1 : -1));
+            const ocioMonto = ocio.reduce((a, c) => a + c.monto, 0);
+            if (!g.total && !g.anclado) return null;
             return html`<li class="sub-grupo">
-              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(total + (g.anclado ? g.anclado.monto : 0))}</span></div>
+              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(g.total)}</span></div>
               ${g.anclado && html`<div class="fila fila-sub"><span class="fila-txt">Saldo real al ${fechaCorta(g.anclado.fecha)}</span><span>${dinero(g.anclado.monto)}</span></div>`}
               ${g.deudas.map((d) => html`<div class="fila fila-sub"><span class="fila-txt">${d.concepto}</span><span>${dinero(d.monto)}</span></div>`)}
-              ${sinOcio.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (cargo de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
+              ${otros.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (cargo de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
+              ${ocioMonto > 0 && html`<div class="fila fila-sub"><span class="fila-txt">🎉 Ocio de ${soloMes(ant)} · ${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}</span><span>${dinero(ocioMonto)}</span></div>
+              <ul class="compras">
+                ${compras.map((k) => {
+                  const ca = cat.get(k.categoria) || { icono: '📦', nombre: 'Otros' };
+                  const mov = (movs || []).find((x) => x.id === k.id);
+                  return html`<li><button class="compra-btn" disabled=${!mov} onClick=${() => mov && editar && editar(mov)}><span>${fechaCorta(k.fecha)} · ${ca.icono} ${ca.nombre}${k.nota ? ' · ' + k.nota : ''}</span><span class="num">${dinero(k.monto)}</span></button></li>`;
+                })}
+              </ul>`}
             </li>`;
           })}
           ${m.tarjetas.pagadoAntes > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">✓ Ya pagado por adelantado</span><span class="fila-sub">Salió de tus cuentas antes de ${soloMes(m.t)}</span></span><span class="fila-monto pos">+${dinero(m.tarjetas.pagadoAntes)}</span></li>`}
           ${m.tarjetas.adelantos > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Adelantos de meses siguientes</span><span class="fila-sub">Pagos que hiciste este mes por adelantado</span></span><span class="fila-monto">−${dinero(m.tarjetas.adelantos)}</span></li>`}
           <${Linea} item=${{ ...m.tarjetas, nombre: 'Total de tarjetas (con ocio)' }} signo="−" onEditar=${setEdit} sub=${m.tarjetas.ajustado ? `Calculado: ${dinero(m.tarjetas.plan)}` : 'Toca para ajustarlo a tus estados de cuenta'} />
         <//>
-        ${ocioTotal > 0 && html`<${Grupo} etiqueta=${html`Ocio y gasolina de ${soloMes(ant)}<span class="fila-sub">Ya cargado ${dinero(ocioCargado)} · por gastar ${dinero(ocioPorGastar)}</span>`} signo="−" monto=${ocioTotal} abierto=${abiertos.ocio} onToggle=${() => toggle('ocio')}>
-          ${gastosOcio.map((g) => {
-            const c = cat.get(g.categoria) || { icono: '📦', nombre: 'Otros' };
-            return html`<li><button class="fila fila-btn" onClick=${() => editar && editar(g)}>
-              <span class="fila-txt"><span class="fila-tit">${c.icono} ${c.nombre}</span><span class="fila-sub">Compra ${fechaCorta(g.fecha)} · ${nombreCuenta(config, g.cuenta)}</span></span>
-              <span class="fila-monto">${dinero(g.monto)}</span>
-            </button></li>`;
-          })}
-          ${nAbsorbidos > 0 && html`<li class="fila"><span class="fila-txt fila-sub">${nAbsorbidos} ${nAbsorbidos === 1 ? 'gasto anterior ya va' : 'gastos anteriores ya van'} dentro del saldo real de la tarjeta</span></li>`}
-          ${ocioPorGastar > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Aún por gastar</span><span class="fila-sub">Apartado en ${usual}; baja con cada gasto que registras</span></span><span class="fila-monto">${dinero(ocioPorGastar)}</span></li>`}
+        ${(ocioPorGastar > 0 || gastadoOcio > 0) && html`<${Grupo} etiqueta=${html`Ocio de ${soloMes(ant)}: aún por gastar<span class="fila-sub">${presupuestoOcio != null ? `Presupuesto ${dinero(presupuestoOcio)} · ` : ''}ya gastaste ${dinero(gastadoOcio)}</span>`} signo="−" monto=${ocioPorGastar} abierto=${abiertos.ocio} onToggle=${() => toggle('ocio')}>
+          ${ocioCargado > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Ya gastado con tarjeta</span><span class="fila-sub">${porTarjetaOcio.map((x) => `${x.nombre} ${dinero(x.monto)}`).join(' · ')} — ya está sumado en cada tarjeta, arriba</span></span><span class="fila-monto fila-sub">${dinero(ocioCargado)}</span></li>`}
+          ${ocioEnEfectivo > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Ya gastado con débito</span><span class="fila-sub">Ya salió de tu cuenta</span></span><span class="fila-monto fila-sub">${dinero(ocioEnEfectivo)}</span></li>`}
+          <li class="fila"><span class="fila-txt"><span class="fila-tit">Aún por gastar</span><span class="fila-sub">${ocioPorGastar > 0 ? `Se sumará a la tarjeta con la que pagues (lo usual: ${usual}); baja con cada gasto que registras` : 'Ya gastaste todo el presupuesto'}</span></span><span class="fila-monto">${dinero(ocioPorGastar)}</span></li>
           <li><button class="enlace" onClick=${() => ir('disponible')}>Ver ocio por mes</button></li>
         <//>`}
         <li class="fila fila-total"><span class="fila-txt">Te queda</span><span class=${'fila-monto grande ' + (m.saldoInicial + m.queda < 0 ? 'neg' : '')}>${dinero(m.saldoInicial + m.queda)}</span><span class="chev-vacio"></span></li>

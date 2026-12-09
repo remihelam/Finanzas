@@ -64,7 +64,12 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
   const ingresosMes = fT.sueldo.monto > 0 ? [
     { id: 'q1', categoria: 'i-sueldo', nombre: 'Primera quincena', monto: q, recibido: recibidoSueldo >= q - 1, sub: `Llega a fin de ${mesCorto(addMonths(mt, -1))}` },
     { id: 'q2', categoria: 'i-sueldo', nombre: 'Segunda quincena', monto: fT.sueldo.monto - q, recibido: recibidoSueldo >= fT.sueldo.monto - 1, sub: `Llega a mediados de ${mesCorto(mt)}` },
-    ...fT.bonos.map((b) => ({ id: b.id, categoria: b.id, nombre: b.nombre, monto: b.monto, recibido: fT.recibidos.filter((c) => c.categoria === b.id).reduce((a, c) => a + c.monto, 0) >= b.monto - 1, sub: 'Bono' })),
+    // Un bono puede llegar en partes (p. ej. aguinaldo primero y fondo de ahorro después): se muestra lo que falta.
+    ...fT.bonos.map((b) => {
+      const r = fT.recibidos.filter((c) => c.categoria === b.id).reduce((a, c) => a + c.monto, 0);
+      const completo = r >= b.monto - 1;
+      return { id: b.id, categoria: b.id, nombre: b.nombre, monto: completo || r <= 0 ? b.monto : b.monto - r, recibido: completo, sub: r > 0 && !completo ? `Ya llegaron ${dinero(r)} · falta ${dinero(b.monto - r)}` : 'Bono' };
+    }),
   ] : [];
   const recibir = (x) => {
     const id = agregarMov({ tipo: 'ingreso', categoria: x.categoria, monto: x.monto, fecha: hoyIso(), mesIngreso: mt, cuenta: 'efectivo', nota: `${x.nombre} de ${mesCorto(mt)}` });

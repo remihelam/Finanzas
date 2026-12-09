@@ -112,5 +112,5 @@ export function PagarTarjeta({ config, tarjeta, mesPago, onCerrar }) {
 
 // Confirmar que un pago programado ya se hizo: queda como pagado con la fecha de hoy.
 export function confirmarProgramado(editarMov, p) {
-  editarMov(p.id, { programado: false, fecha: hoyIso() });
+  editarMov(p.id, { programado: false, fecha: hoyIso(), confirmadoEn: Date.now() });
 }

@@ -4,6 +4,7 @@ import { resumenMes, catalogo, metasActuales, registroHoy, mesDeCierreSugerido, 
 import { proyectar, pagosProgramados, efectivoHoy } from '../proyeccion.js';
 import { editarConfig, agregarMov, borrarMov, editarMov } from '../store.js';
 import { ocioDelMes } from './disponible.js';
+import { GastosPorTarjeta } from './gastosmes.js';
 import { dinero, dineroCorto, nombreMes, ymActual, addMonths, hoyIso, fechaCorta } from '../fechas.js';
 
 const uidCorto = () => Math.random().toString(36).slice(2, 8);
@@ -162,6 +163,8 @@ export function Inicio({ config, movs, abrirRegistro, ir, editar }) {
         )}
       </ul>
     <//>`}
+
+    <${GastosPorTarjeta} config=${config} movs=${movs} t=${t} editar=${editar} ir=${ir} />
 
     ${pagosTj.length > 0 && html`<${Tarjeta} titulo=${'Pagos de tarjeta · ' + mesCorto(mt)} accion=${html`<button class="enlace" onClick=${() => ir('tarjetas')}>Detalle</button>`}>
       <p class="muted chico">En orden de fecha límite. ${fT.tarjetas.pagado ? `Ya pagaste ${dinero(fT.tarjetas.pagado)} de ${dinero(fT.tarjetas.faltaTarjetas + fT.tarjetas.pagado)}.` : ''}</p>

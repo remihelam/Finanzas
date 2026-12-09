@@ -372,7 +372,9 @@ export function efectivoHoy(config, movs) {
     if (m.tipo === 'gasto' && !esTarjeta(m.cuenta)) return -n;
     return 0;
   };
-  const entre = (desde, hasta) => vivos.filter((m) => (m.creado || 0) > desde && (m.creado || 0) <= hasta);
+  // Un pago programado cuenta desde que confirmas que lo hiciste.
+  const cuando = (m) => m.confirmadoEn || m.creado || 0;
+  const entre = (desde, hasta) => vivos.filter((m) => cuando(m) > desde && cuando(m) <= hasta);
   const desde = ancla ? ancla.al : cierreEn;
   const base = ancla ? ancla.monto : cuentas;
   const despues = entre(desde, Infinity);

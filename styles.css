@@ -472,3 +472,5 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .dinero-lista .sub-cab .fila-txt { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--tinta-2); }
 .lista-pagos .fila-monto { display: flex; flex-direction: column; align-items: flex-end; }
 .lista-pagos .fila-monto .fila-sub { font-weight: 400; font-size: 11px; }
+.fila-nueva { display: flex; gap: 8px; }
+.fila-nueva input { flex: 1; min-width: 0; }

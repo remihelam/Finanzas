@@ -6,10 +6,11 @@ import { editarConfig, agregarMov, borrarMov, editarMov } from '../store.js';
 import { ocioDelMes } from './disponible.js';
 import { dinero, dineroCorto, nombreMes, ymActual, addMonths, hoyIso, fechaCorta } from '../fechas.js';
 
+const uidCorto = () => Math.random().toString(36).slice(2, 8);
 const mesCorto = (t) => nombreMes(t, true).split(' ')[0];
 const cifra = (n) => (Math.abs(n) >= 1e6 ? dineroCorto(n) : dinero(n));
 
-export function Inicio({ config, movs, abrirRegistro, ir }) {
+export function Inicio({ config, movs, abrirRegistro, ir, editar }) {
   const t = ymActual();
   const r = resumenMes(config, movs, t);
   const cat = catalogo(config);
@@ -95,7 +96,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
     html`<div class="aviso aviso-info"><span>📅 Actualiza tus saldos al cierre de ${nombreMes(cierre, true)}.</span><button class="btn btn-chico" onClick=${() => ir('ahorro')}>Actualizar</button></div>`}
 
     <${TuDinero} config=${config} movs=${movs} mt=${mt} fT=${fT} pendientes=${enCorte ? [] : pendientes} ingresos=${ingresosMes} cat=${cat}
-      onPagarFijo=${pagarFijo} onRecibir=${recibir} ir=${ir} cierreMes=${sig && sig.t === mt ? sig.general : null} />
+      onPagarFijo=${pagarFijo} onRecibir=${recibir} ir=${ir} editar=${editar} cierreMes=${sig && sig.t === mt ? sig.general : null} />
 
     ${principal && html`<section class="hero">
       <p class="hero-etq">Te quedan para ${principal.nombre.toLowerCase()} en ${mesCorto(t)}</p>
@@ -214,7 +215,7 @@ export function Inicio({ config, movs, abrirRegistro, ir }) {
 }
 
 // Cuánto dinero tienes hoy, qué falta pagar y recibir este mes, y con cuánto te quedarías.
-function TuDinero({ config, movs, mt, fT, pendientes, ingresos, cat, onPagarFijo, onRecibir, ir, cierreMes }) {
+function TuDinero({ config, movs, mt, fT, pendientes, ingresos, cat, onPagarFijo, onRecibir, ir, editar, cierreMes }) {
   const [ajustar, setAjustar] = useState(false);
   const e = efectivoHoy(config, movs);
   const tarjetasFalta = fT.tarjetas.faltaTarjetas;
@@ -234,6 +235,7 @@ function TuDinero({ config, movs, mt, fT, pendientes, ingresos, cat, onPagarFijo
       </div>
       <button class="enlace" onClick=${() => setAjustar(true)}>¿No cuadra?</button>
     </div>
+    ${e.ancla && e.ancla.cuentas && html`<div class="chips-cuenta">${Object.entries(e.ancla.cuentas).filter(([, v]) => v).map(([id, v]) => html`<span class="chip-pago">🏦 ${(config.ahorro.cuentas.find((c) => c.id === id) || {}).nombre || id} ${dinero(v)}</span>`)}</div>`}
     <p class="muted chico">En ${nombres}. ${e.ancla ? `Tomando el saldo que anotaste el ${fechaCorta(e.ancla.fecha)} (${dinero(e.ancla.monto)})` : 'Desde tu último cierre'}: entró ${dinero(e.entradas)} y salió ${dinero(e.salidas)}. Baja cada vez que registras un pago o un gasto con débito.</p>
     <ul class="lista lista-compacta dinero-lista">
       <li class="fila sub-cab"><span class="fila-txt">Falta pagar en ${mesCorto(mt)}</span><span class="fila-monto">−${dinero(faltaPagar)}</span></li>
@@ -253,27 +255,54 @@ function TuDinero({ config, movs, mt, fT, pendientes, ingresos, cat, onPagarFijo
         <span class="fila-monto">${dinero(x.monto)}</span>
         <button class="btn btn-chico" onClick=${() => onRecibir(x)}>Ya llegó</button>
       </li>`)}
-      ${ingresos.filter((x) => x.recibido).length > 0 && html`<li class="fila"><span class="fila-txt fila-sub">✓ Ya llegó: ${ingresos.filter((x) => x.recibido).map((x) => x.nombre.toLowerCase()).join(', ')}</span></li>`}
+      ${fT.recibidos.map((c) => {
+        const mov = movs.find((x) => x.id === c.id);
+        return html`<li><button class="fila fila-btn" disabled=${!mov} onClick=${() => mov && editar && editar(mov)}>
+          <span class="fila-txt"><span class="fila-tit pagada">✓ ${c.nota || (cat.get(c.categoria) || {}).nombre || 'Ingreso'}</span><span class="fila-sub">Llegó el ${fechaCorta(c.fecha)} · toca para corregir el monto</span></span>
+          <span class="fila-monto pos">${dinero(c.monto)} ✎</span></button></li>`;
+      })}
       ${faltaRecibir <= 0 && porRecibir.length === 0 && html`<li class="fila"><span class="fila-txt fila-sub">Ya te llegó todo lo de ${mesCorto(mt)}</span></li>`}
       <li class="fila fila-total"><span class="fila-txt">Te quedaría al cerrar ${mesCorto(mt)}<span class="fila-sub">Si no gastas nada más con débito</span></span><span class=${'fila-monto grande ' + (quedaria < 0 ? 'neg' : 'pos')}>${dinero(quedaria)}</span></li>
     </ul>
     ${cierreMes != null && Math.abs(cierreMes - quedaria) > 1000 && html`<p class="muted chico">En el Plan cierras ${mesCorto(mt)} con ${dinero(cierreMes)}: además de esto cuenta el ocio que aún puedes gastar y los rendimientos.</p>`}
-    ${ajustar && html`<${AjustarEfectivo} actual=${e.monto} onCerrar=${() => setAjustar(false)} />`}
+    ${ajustar && html`<${AjustarEfectivo} config=${config} actual=${e.monto} ancla=${e.ancla} onCerrar=${() => setAjustar(false)} />`}
   </section>`;
 }
 
-function AjustarEfectivo({ actual, onCerrar }) {
-  const [v, setV] = useState(Math.round(actual));
+function AjustarEfectivo({ config, actual, ancla, onCerrar }) {
+  const generales = config.ahorro.cuentas.filter((c) => c.destino !== 'retiro');
+  const previos = (ancla && ancla.cuentas) || Object.fromEntries(generales.map((c) => [c.id, c.saldo || 0]));
+  const [vals, setVals] = useState(Object.fromEntries(generales.map((c) => [c.id, previos[c.id] ?? 0])));
+  const [nueva, setNueva] = useState('');
+  const total = Object.values(vals).reduce((a, v) => a + (Number(v) || 0), 0);
+  const agregarCuenta = () => {
+    const nombre = nueva.trim();
+    if (!nombre) return;
+    const id = 'a-' + uidCorto();
+    editarConfig((c) => { c.ahorro.cuentas.push({ id, nombre, saldo: 0, tasa: 0, destino: 'general' }); });
+    setVals({ ...vals, [id]: 0 });
+    setNueva('');
+  };
   const guardar = () => {
-    editarConfig((c) => { c.efectivoReal = { monto: Number(v) || 0, al: Date.now(), fecha: hoyIso() }; });
-    toast(`Dinero hoy: ${dinero(v)}`);
+    const cuentas = Object.fromEntries(Object.entries(vals).map(([k, v]) => [k, Number(v) || 0]));
+    editarConfig((c) => { c.efectivoReal = { monto: total, al: Date.now(), fecha: hoyIso(), cuentas }; });
+    toast(`Tienes hoy: ${dinero(total)}`);
     onCerrar();
   };
+  const cuentas = config.ahorro.cuentas.filter((c) => c.destino !== 'retiro');
   return html`<${Hoja} titulo="¿Cuánto tienes hoy?" onCerrar=${onCerrar}>
     <div class="form">
-      <${Campo} etiqueta="Suma de tus cuentas hoy (Revolut, DiDi, BBVA…)" ayuda="Sin contar retiro ni lo que debes en tarjetas."><${Num} valor=${v} onCambio=${setV} /><//>
-      <p class="impacto"><strong>Desde ahora se parte de este monto.</strong><span>Cada pago o gasto con débito que registres lo baja, y cada ingreso lo sube. La proyección también se corrige por la diferencia (${dinero((Number(v) || 0) - actual)}).</span></p>
-      <div class="acciones"><button class="btn" onClick=${onCerrar}>Cancelar</button><button class="btn btn-primario" onClick=${guardar}>Guardar</button></div>
+      <p class="muted chico">Escribe lo que ves hoy en cada cuenta. La app calculaba ${dinero(actual)}.</p>
+      ${cuentas.map((c) => html`<${Campo} etiqueta=${c.nombre}><${Num} valor=${vals[c.id] ?? 0} onCambio=${(v) => setVals({ ...vals, [c.id]: v })} /><//>`)}
+      <div class="fila-nueva">
+        <input placeholder="Otra cuenta (ej. Mercado Pago, efectivo)" value=${nueva} onInput=${(e) => setNueva(e.target.value)} />
+        <button class="btn" disabled=${!nueva.trim()} onClick=${agregarCuenta}>Agregar</button>
+      </div>
+      <p class="impacto"><strong>Total: ${dinero(total)}</strong><span>${Math.abs(total - actual) >= 1 ? `${total > actual ? 'Tienes' : 'Te faltan'} ${dinero(Math.abs(total - actual))} ${total > actual ? 'más de lo que calculaba la app' : 'respecto a lo que calculaba la app'}. ` : 'Coincide con lo que calculaba la app. '}Desde ahora se parte de este total: cada pago o gasto con débito lo baja y cada ingreso lo sube. La proyección se corrige por la diferencia.</span></p>
+      <div class="acciones">
+        ${ancla && html`<button class="btn" onClick=${() => { editarConfig((c) => { delete c.efectivoReal; }); toast('Se quitó el saldo anotado'); onCerrar(); }}>Quitar ajuste</button>`}
+        <button class="btn btn-primario" onClick=${guardar}>Guardar</button>
+      </div>
     </div>
   <//>`;
 }

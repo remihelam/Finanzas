@@ -2,7 +2,7 @@
 // lo que consumes con tarjeta en un mes sale de tu cuenta al mes siguiente.
 // Es puro (no toca pantalla ni almacenamiento) para poder probarlo aparte.
 import { addMonths, parseYm, vecesMes, rangoMeses, ymActual } from './fechas.js';
-import { mesConsumo, EXTRA } from './modelo.js';
+import { mesConsumo, EXTRA, esFijoRetirado, nombreFijoRetirado } from './modelo.js';
 
 export function escenarioActivo(config) {
   return config.escenarios[config.escenario] || config.escenarios.base;
@@ -164,6 +164,23 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     }
   }
 
+  // Pagos de un gasto fijo que ya no está en tu lista (lo quitaste, o se perdió al sincronizar):
+  // siguen siendo gasto fijo y cuentan en la tarjeta con que se pagaron, nunca en tu ocio.
+  const fijoIds = new Set(config.fijos.map((f) => f.id));
+  const retirados = gastos.filter((g) => esFijoRetirado(config, g.categoria, fijoIds));
+  for (const cat of new Set(retirados.map((g) => g.categoria))) {
+    const reales = retirados.filter((g) => g.categoria === cat);
+    for (const [k, monto] of porCuenta(reales)) {
+      const deCuenta = reales.filter((g) => (tarjetaDe(g.cuenta) || 'efectivo') === k);
+      const compras = deCuenta.map((g) => ({ id: g.id, fecha: g.fecha, categoria: g.categoria, monto: Number(g.monto) || 0, nota: g.nota, pagoMes: g.pagoMes, creado: g.creado || 0 }));
+      fijos.push({
+        ref: cat, id: cat + '@' + k, nombre: nombreFijoRetirado(deCuenta[0]), icono: '🧾', dia: Number((deCuenta[0].fecha || '').slice(8, 10)) || null,
+        plan: monto, planBase: monto, ajustado: false, retirado: true,
+        ...pagoDe(k), monto, real: monto, registrado: true, editable: false, compras,
+      });
+    }
+  }
+
   // Gastos extraordinarios: un renglón por compra, en la cuenta o tarjeta con que la pagaste.
   const extras = gastos.filter((g) => g.categoria === EXTRA).map((g) => {
     const monto = Number(g.monto) || 0;
@@ -176,8 +193,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
 
   const deCategoria = new Map();
   for (const p of config.presupuestos) for (const c of p.categorias) deCategoria.set(c.id, p.id);
-  const fijoIds = new Set(config.fijos.map((f) => f.id));
-  const huerfanos = gastos.filter((g) => g.categoria !== EXTRA && !fijoIds.has(g.categoria) && !deCategoria.has(g.categoria));
+  const huerfanos = gastos.filter((g) => g.categoria !== EXTRA && !fijoIds.has(g.categoria) && !esFijoRetirado(config, g.categoria, fijoIds) && !deCategoria.has(g.categoria));
   const presupuestos = config.presupuestos.map((p, n) => {
     const planP = presupuestoPlan(p, t, esc);
     const montoP = val(p.id, planP);

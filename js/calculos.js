@@ -1,12 +1,21 @@
 // Cálculos sobre lo real (movimientos registrados) comparado con el plan.
 import { flujoMes, proyectar, saldosActuales, reparto, arranque, indexarGastos, escenarioActivo, montoFijo } from './proyeccion.js';
-import { categoriasVariables, mesConsumo, EXTRA } from './modelo.js';
+import { categoriasVariables, mesConsumo, EXTRA, esFijoRetirado } from './modelo.js';
 import { diasEnMes, hoyIso, ymActual, addMonths, nombreMes, dinero, fechaCorta } from './fechas.js';
 
 const suma = (xs) => xs.reduce((a, m) => a + (Number(m.monto) || 0), 0);
 
+// Un gasto fijo que ya quitaste de tu lista sigue mostrándose como gasto fijo (no como "Otros").
+class Catalogo extends Map {
+  get(id) {
+    const v = super.get(id);
+    if (v || typeof id !== 'string' || !id.startsWith('f-')) return v;
+    return { id, nombre: 'Gasto fijo (ya no está en tu lista)', icono: '🧾', grupo: 'fijo', retirado: true };
+  }
+}
+
 export function catalogo(config) {
-  const cat = new Map();
+  const cat = new Catalogo();
   for (const c of categoriasVariables(config)) cat.set(c.id, { ...c, grupo: 'variable' });
   for (const f of config.fijos) cat.set(f.id, { id: f.id, nombre: f.nombre, icono: f.icono || '📌', grupo: 'fijo' });
   cat.set(EXTRA, { id: EXTRA, nombre: 'Extraordinario', icono: '⚡', grupo: 'extra' });
@@ -41,6 +50,7 @@ export function resumenMes(config, movs, t) {
   const delMes = movs.filter((m) => m.fecha && (m.tipo === 'gasto' ? mesConsumo(m) === t : m.fecha.startsWith(t)));
   const gastos = delMes.filter((m) => m.tipo === 'gasto');
   const fijoIds = new Set(config.fijos.map((x) => x.id));
+  const esFijo = (cat) => fijoIds.has(cat) || esFijoRetirado(config, cat, fijoIds);
 
   // Un renglón por presupuesto (aunque lo hayas pagado con varias tarjetas).
   const presupuestos = config.presupuestos.map((p) => {
@@ -53,7 +63,7 @@ export function resumenMes(config, movs, t) {
   });
 
   const porCat = new Map();
-  for (const m of gastos.filter((x) => !fijoIds.has(x.categoria))) porCat.set(m.categoria, (porCat.get(m.categoria) || 0) + Number(m.monto));
+  for (const m of gastos.filter((x) => !esFijo(x.categoria))) porCat.set(m.categoria, (porCat.get(m.categoria) || 0) + Number(m.monto));
 
   // Un renglón por gasto fijo del mes: pagado si ya registraste su pago.
   const fijos = config.fijos
@@ -64,6 +74,12 @@ export function resumenMes(config, movs, t) {
       return { id: cf.id, nombre: cf.nombre, icono: cf.icono, dia: cf.dia, pago: cf.pago || 'debito', tarjeta: cf.tarjeta, monto: plan || real, real, pagado: real > 0 };
     })
     .filter(Boolean);
+  // Pagos de fijos que ya no están en tu lista: se muestran como fijos ya pagados.
+  for (const it of f.consumo.fijos.filter((x) => x.retirado)) {
+    const previo = fijos.find((x) => x.id === it.ref);
+    if (previo) { previo.monto += it.real; previo.real += it.real; continue; }
+    fijos.push({ id: it.ref, nombre: it.nombre, icono: it.icono, dia: it.dia, pago: it.pago, tarjeta: it.tarjeta, monto: it.real, real: it.real, pagado: true, retirado: true });
+  }
 
   let diasRestantes = diasEnMes(t);
   if (t === ymActual()) diasRestantes = diasEnMes(t) - Number(hoyIso().slice(8, 10)) + 1;

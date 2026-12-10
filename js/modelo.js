@@ -21,6 +21,20 @@ export function migrar(c) {
 // cuenta o tarjeta con que la pagaste (no baja ningún presupuesto).
 export const EXTRA = 'g-extra';
 
+// Categoría de un gasto fijo que ya no está en la lista de fijos (los fijos tienen id "f-…").
+// Sus pagos registrados siguen siendo gasto fijo: no deben caer en ningún presupuesto.
+export function esFijoRetirado(config, catId, fijoIds = null) {
+  if (typeof catId !== 'string' || !catId.startsWith('f-')) return false;
+  return fijoIds ? !fijoIds.has(catId) : !config.fijos.some((f) => f.id === catId);
+}
+
+// Nombre para mostrar un pago de un fijo retirado: la nota del movimiento, sin el "Cargo de … de diciembre".
+export function nombreFijoRetirado(m) {
+  const nota = ((m && m.nota) || '').trim();
+  const limpio = nota.replace(/^(cargo|pago)\s+(de|del)\s+/i, '').replace(/\s+de\s+(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b.*$/i, '').trim();
+  return limpio ? limpio.charAt(0).toUpperCase() + limpio.slice(1) : 'Gasto fijo';
+}
+
 // Todas las categorías de gasto variable (de todos los presupuestos).
 export function categoriasVariables(config) {
   return config.presupuestos.flatMap((p) => p.categorias.map((c) => ({ ...c, presupuesto: p.id })));

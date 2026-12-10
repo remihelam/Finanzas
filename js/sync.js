@@ -1,6 +1,7 @@
 // Sincronización con Supabase. Si no está configurado, la app funciona solo en el dispositivo.
 import { getState, aplicarRemoto, alCambiar } from './store.js';
 import { migrar } from './modelo.js';
+import { fusionarConfig } from './fusion.js';
 
 let cliente = null;
 let usuario = null;
@@ -145,16 +146,49 @@ export async function sincronizar() {
       desde = data[data.length - 1].server_updated;
     }
 
-    // 3) Configuración (gana la versión más reciente)
+    // 3) Configuración. Se guarda la última versión acordada con la nube (`cfgBase`) para fusionar:
+    //    si este dispositivo y otro cambiaron cosas distintas, se conservan las dos.
     const { data: filaCfg, error: errCfg } = await cliente.from('config').select('data,updated_at').maybeSingle();
     if (errCfg) throw errCfg;
-    let cfgRemota = null;
-    const cfgSubida = st.config.updatedAt;
-    if (filaCfg && filaCfg.updated_at > (st.config.updatedAt || 0)) {
-      cfgRemota = filaCfg.data;
-    } else if (!st.config.vacia && (!filaCfg || st.sync.configDirty)) {
-      const { error } = await cliente.from('config').upsert({ user_id: usuario.id, data: st.config, updated_at: st.config.updatedAt });
+    const cfgInicio = st.config;
+    const cfgSubida = cfgInicio.updatedAt;
+    const base = st.sync.cfgBase || null;
+    const remota = filaCfg ? { ...migrar(filaCfg.data), updatedAt: filaCfg.updated_at } : null;
+    let acordada = null; // lo que queda igual aquí y en la nube
+    let reemplazar = false; // si lo local se cambia por `acordada`
+    const subir = async (cfg) => {
+      if (!filaCfg) {
+        const { error } = await cliente.from('config').upsert({ user_id: usuario.id, data: cfg, updated_at: cfg.updatedAt });
+        if (error) throw error;
+        return true;
+      }
+      // Solo se sobrescribe si nadie la cambió desde que la leímos; si no, se reintenta.
+      const { data, error } = await cliente.from('config').update({ data: cfg, updated_at: cfg.updatedAt }).eq('user_id', usuario.id).eq('updated_at', filaCfg.updated_at).select('updated_at');
       if (error) throw error;
+      return data.length > 0;
+    };
+    if (!st.sync.configDirty || cfgInicio.vacia) {
+      // Nada que subir: la nube manda.
+      if (remota && remota.updatedAt !== cfgInicio.updatedAt) {
+        acordada = remota;
+        reemplazar = true;
+      } else if (remota) acordada = cfgInicio;
+      else if (!cfgInicio.vacia && (await subir(cfgInicio))) acordada = cfgInicio;
+    } else if (!remota || (base ? remota.updatedAt === base.updatedAt : remota.updatedAt <= cfgSubida)) {
+      // La nube no cambió desde la última vez: se sube lo de aquí.
+      if (await subir(cfgInicio)) acordada = cfgInicio;
+      else pendiente = true;
+    } else if (base) {
+      // Cambió aquí y en otro dispositivo: se fusionan los dos.
+      const fusion = { ...migrar(fusionarConfig(base, cfgInicio, remota)), updatedAt: Math.max(Date.now(), remota.updatedAt + 1) };
+      if (await subir(fusion)) {
+        acordada = fusion;
+        reemplazar = true;
+      } else pendiente = true;
+    } else {
+      // Sin versión común (dispositivo recién actualizado): gana la más reciente, como antes.
+      acordada = remota;
+      reemplazar = true;
     }
 
     aplicarRemoto((s) => {
@@ -164,11 +198,16 @@ export async function sincronizar() {
         if (!local || r.updated_at > (local.updatedAt || 0)) s.movimientos[r.id] = { ...r.data, deleted: r.deleted, updatedAt: r.updated_at };
       }
       if (nuevos.length) s.sync.lastPull = nuevos[nuevos.length - 1].server_updated;
-      if (cfgRemota && !(s.sync.configDirty && s.config.updatedAt !== cfgSubida)) {
-        s.config = migrar(cfgRemota);
-        s.sync.configDirty = false;
-      } else if (s.config.updatedAt === cfgSubida) {
-        s.sync.configDirty = false;
+      if (acordada) {
+        const cambioDurante = s.config.updatedAt !== cfgSubida; // editaste algo mientras se sincronizaba
+        if (cambioDurante) {
+          if (reemplazar) s.config = { ...migrar(fusionarConfig(cfgInicio, s.config, acordada)), updatedAt: Date.now() };
+          s.sync.configDirty = true;
+        } else {
+          if (reemplazar) s.config = acordada;
+          s.sync.configDirty = false;
+        }
+        s.sync.cfgBase = acordada;
       }
       s.sync.ultima = Date.now();
     });

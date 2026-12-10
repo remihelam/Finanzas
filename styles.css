@@ -474,3 +474,9 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .lista-pagos .fila-monto .fila-sub { font-weight: 400; font-size: 11px; }
 .fila-nueva { display: flex; gap: 8px; }
 .fila-nueva input { flex: 1; min-width: 0; }
+/* Renglones de cada tarjeta en el Plan: se tocan para cambiarlos */
+.sub-grupo .sub-btn { width: 100%; background: none; border: none; font: inherit; font-size: 13px; color: var(--tinta-2); text-align: left; cursor: pointer; gap: 8px; }
+.sub-grupo .sub-btn:active { color: var(--acento); }
+.sub-btn .num { white-space: nowrap; }
+.lapiz-mini { color: var(--tinta-3); font-size: 12px; }
+.sub-btn .pill { align-self: flex-start; margin-top: 2px; }

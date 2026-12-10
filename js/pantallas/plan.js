@@ -2,6 +2,7 @@ import { html, useState, useRef, useEffect, Tarjeta, Seg, Hoja, Num, toast } fro
 import { proyectar, resumenAnual } from '../proyeccion.js';
 import { detalleConsumo, catalogo, nombreCuenta } from '../calculos.js';
 import { editarConfig } from '../store.js';
+import { AjustarSaldoReal, mesDePagoFuturo } from './ajustes.js';
 import { dinero, dineroCorto, nombreMes, parseYm, addMonths, fechaCorta } from '../fechas.js';
 
 let mesElegido = null; // recuerda el mes abierto en "Mes por mes" al cambiar de pantalla
@@ -97,6 +98,53 @@ function Linea({ item, signo, onEditar, sub }) {
   </button></li>`;
 }
 
+// Un renglón dentro de una tarjeta. Si se puede cambiar, se toca y muestra ✎.
+function SubLinea({ texto, monto, onClick, ajustado }) {
+  if (!onClick) return html`<div class="fila fila-sub"><span class="fila-txt">${texto}</span><span>${dinero(monto)}</span></div>`;
+  return html`<button class="fila fila-sub sub-btn" onClick=${onClick}>
+    <span class="fila-txt">${texto}${ajustado ? html` <span class="pill">ajustado</span>` : ''}</span>
+    <span class="num">${dinero(monto)} <span class="lapiz-mini" aria-hidden="true">✎</span></span>
+  </button>`;
+}
+
+// Cambiar una deuda capturada (saldo de estado de cuenta o MSI): monto, concepto o mes en que se paga.
+function EditarDeuda({ config, deuda, onCerrar }) {
+  const [monto, setMonto] = useState(deuda.monto);
+  const [concepto, setConcepto] = useState(deuda.concepto || '');
+  const [mes, setMes] = useState(deuda.mes);
+  const tj = config.tarjetas.find((x) => x.id === deuda.tarjeta);
+  const mesOk = mesDePagoFuturo(mes);
+  const guardar = () => {
+    editarConfig((c) => {
+      const d = c.deudas.find((x) => x.id === deuda.id);
+      if (d) Object.assign(d, { monto: Number(monto) || 0, concepto: concepto.trim() || 'Pago', mes: mesOk });
+    });
+    toast(`${tj ? tj.nombre + ': ' : ''}${concepto.trim() || 'Pago'} · ${dinero(monto)} en ${soloMes(mesOk)}`);
+    onCerrar();
+  };
+  const quitar = () => {
+    if (!confirm(`¿Quitar "${deuda.concepto}" de ${dinero(deuda.monto)}?`)) return;
+    editarConfig((c) => { c.deudas = c.deudas.filter((x) => x.id !== deuda.id); });
+    toast('Deuda quitada');
+    onCerrar();
+  };
+  return html`<${Hoja} titulo=${`${tj ? tj.nombre : 'Tarjeta'} · ${deuda.concepto}`} onCerrar=${onCerrar}>
+    <div class="form">
+      <p class="impacto"><span>Es un saldo que capturaste (estado de cuenta o meses sin intereses). Se suma al pago de ${tj ? tj.nombre : 'la tarjeta'} del mes que elijas.</span></p>
+      <div class="dos-col">
+        <label class="campo"><span class="campo-etq">Monto</span><${Num} valor=${monto} onCambio=${setMonto} /></label>
+        <label class="campo"><span class="campo-etq">Mes en que la pagas</span><input type="month" value=${mes} onInput=${(e) => e.target.value && setMes(e.target.value)} /></label>
+      </div>
+      ${mesOk !== mes && html`<p class="muted chico">${mesLargo(mes)} ya pasó; se toma como ${mesLargo(mesOk)}.</p>`}
+      <label class="campo"><span class="campo-etq">Concepto</span><input value=${concepto} onInput=${(e) => setConcepto(e.target.value)} /></label>
+      <div class="acciones">
+        <button class="btn btn-peligro" onClick=${quitar}>Quitar</button>
+        <button class="btn btn-primario" onClick=${guardar}>Guardar</button>
+      </div>
+    </div>
+  <//>`;
+}
+
 function EditarLinea({ t, item, onCerrar }) {
   const [v, setV] = useState(Math.round(item.esPresupuesto ? item.presupuesto : item.monto));
   const guardar = () => {
@@ -119,11 +167,12 @@ function EditarLinea({ t, item, onCerrar }) {
   };
   return html`<${Hoja} titulo=${`${item.nombre} · ${mesLargo(t)}`} onCerrar=${onCerrar}>
     <div class="form">
-      <label class="campo"><span class="campo-etq">Monto para ${mesLargo(t)}</span>
+      ${item.contexto && html`<p class="impacto"><span>${item.contexto}</span></p>`}
+      <label class="campo"><span class="campo-etq">${item.esPresupuesto ? 'Presupuesto' : 'Monto'} para ${mesLargo(t)}</span>
         <${Num} valor=${v} onCambio=${setV} /></label>
       ${item.id === 'sueldo' && item.recibidoAntes > 0 && html`<p class="nota-alerta">Ya registraste ${dinero(item.recibidoAntes)} de este sueldo como recibido; la app lo descuenta sola. Aquí pon el <strong>sueldo completo</strong> del mes, sin restar esa quincena.</p>`}
       ${item.id === 'tarjetas' && html`<p class="nota-alerta">Si fijas el total a mano, los gastos que registres con tarjeta ya no lo moverán. Mejor ajusta la deuda de cada tarjeta en <strong>Tarjetas</strong>.</p>`}
-      <p class="muted chico">Monto del plan: <strong>${dinero(item.plan)}</strong>. Este cambio aplica <strong>solo a ${mesLargo(t)}</strong>; los meses siguientes se recalculan solos. Para cambiarlo para siempre, ve a <strong>Más</strong>.</p>
+      <p class="muted chico">Monto del plan: <strong>${dinero(item.planBase != null ? item.planBase : item.plan)}</strong>. Este cambio aplica <strong>solo a ${mesLargo(t)}</strong>; los meses siguientes se recalculan solos. Para cambiarlo para siempre, ve a <strong>Más</strong>.</p>
       <div class="acciones">
         ${item.ajustado && html`<button class="btn" onClick=${restablecer}>Volver al plan</button>`}
         <button class="btn btn-primario" onClick=${guardar}>Guardar</button>
@@ -150,6 +199,8 @@ function MesPorMes({ config, ir, movs, editar }) {
   const meses = proy.meses;
   const [t, setT] = useState(mesElegido && meses.some((m) => m.t === mesElegido) ? mesElegido : meses[0] && meses[0].t);
   const [edit, setEdit] = useState(null);
+  const [deuda, setDeuda] = useState(null);
+  const [saldo, setSaldo] = useState(null);
   const [abiertos, setAbiertos] = useState({ cargos: true });
   const tira = useRef();
   useEffect(() => {
@@ -216,9 +267,21 @@ function MesPorMes({ config, ir, movs, editar }) {
             if (!g.total && !g.anclado) return null;
             return html`<li class="sub-grupo">
               <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(g.total)}</span></div>
-              ${g.anclado && html`<div class="fila fila-sub"><span class="fila-txt">Saldo real al ${fechaCorta(g.anclado.fecha)}</span><span>${dinero(g.anclado.monto)}</span></div>`}
-              ${g.deudas.map((d) => html`<div class="fila fila-sub"><span class="fila-txt">${d.concepto}</span><span>${dinero(d.monto)}</span></div>`)}
-              ${otros.map((c) => html`<div class="fila fila-sub"><span class="fila-txt">${c.nombre} (cargo de ${soloMes(ant)})</span><span>${dinero(c.monto)}</span></div>`)}
+              ${g.anclado && html`<${SubLinea} texto=${`Saldo real al ${fechaCorta(g.anclado.fecha)}`} monto=${g.anclado.monto} onClick=${() => setSaldo({ g, mes: m.t })} />`}
+              ${g.deudas.map((d) => html`<${SubLinea} texto=${d.concepto} monto=${d.monto} onClick=${() => setDeuda(d)} />`)}
+              ${otros.map((c) => {
+                const texto = `${c.nombre} (cargo de ${soloMes(ant)})`;
+                const compras = c.compras || [];
+                const mov = compras.length === 1 && (movs || []).find((x) => x.id === compras[0].id);
+                // Fijo planeado: se cambia solo ese mes. Compra registrada: se edita la compra.
+                const abrir = c.editable ? () => setEdit({ ...c, _mes: ant, contexto: `Es el cargo de ${mesLargo(ant)} a ${g.nombre}, que pagas en ${mesLargo(m.t)}. Solo cambia este mes.` })
+                  : mov && editar ? () => editar(mov) : null;
+                return html`<${SubLinea} texto=${texto} monto=${c.monto} onClick=${abrir} ajustado=${c.ajustado} />
+                  ${!mov && compras.length > 1 && html`<ul class="compras">${compras.map((k) => {
+                    const mk = (movs || []).find((x) => x.id === k.id);
+                    return html`<li><button class="compra-btn" disabled=${!mk} onClick=${() => mk && editar && editar(mk)}><span>${fechaCorta(k.fecha)}${k.nota ? ' · ' + k.nota : ''}</span><span class="num">${dinero(k.monto)}</span></button></li>`;
+                  })}</ul>`}`;
+              })}
               ${ocioMonto > 0 && html`<div class="fila fila-sub"><span class="fila-txt">🎉 Ocio de ${soloMes(ant)} · ${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}</span><span>${dinero(ocioMonto)}</span></div>
               <ul class="compras">
                 ${compras.map((k) => {
@@ -231,12 +294,15 @@ function MesPorMes({ config, ir, movs, editar }) {
           })}
           ${m.tarjetas.pagadoAntes > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">✓ Ya pagado por adelantado</span><span class="fila-sub">Salió de tus cuentas antes de ${soloMes(m.t)}</span></span><span class="fila-monto pos">+${dinero(m.tarjetas.pagadoAntes)}</span></li>`}
           ${m.tarjetas.adelantos > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Adelantos de meses siguientes</span><span class="fila-sub">Pagos que hiciste este mes por adelantado</span></span><span class="fila-monto">−${dinero(m.tarjetas.adelantos)}</span></li>`}
-          <${Linea} item=${{ ...m.tarjetas, nombre: 'Total de tarjetas (con ocio)' }} signo="−" onEditar=${setEdit} sub=${m.tarjetas.ajustado ? `Calculado: ${dinero(m.tarjetas.plan)}` : 'Toca para ajustarlo a tus estados de cuenta'} />
+          <${Linea} item=${{ ...m.tarjetas, nombre: 'Total de tarjetas (con ocio)' }} signo="−" onEditar=${setEdit} sub=${m.tarjetas.ajustado ? `Fijado a mano · calculado: ${dinero(m.tarjetas.plan)}` : 'Para cambiar algo, toca su renglón arriba (✎)'} />
         <//>
         ${(ocioPorGastar > 0 || gastadoOcio > 0) && html`<${Grupo} etiqueta=${html`Ocio de ${soloMes(ant)}: aún por gastar<span class="fila-sub">${presupuestoOcio != null ? `Presupuesto ${dinero(presupuestoOcio)} · ` : ''}ya gastaste ${dinero(gastadoOcio)}</span>`} signo="−" monto=${ocioPorGastar} abierto=${abiertos.ocio} onToggle=${() => toggle('ocio')}>
           ${ocioCargado > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Ya gastado con tarjeta</span><span class="fila-sub">${porTarjetaOcio.map((x) => `${x.nombre} ${dinero(x.monto)}`).join(' · ')} — ya está sumado en cada tarjeta, arriba</span></span><span class="fila-monto fila-sub">${dinero(ocioCargado)}</span></li>`}
           ${ocioEnEfectivo > 0 && html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Ya gastado con débito</span><span class="fila-sub">Ya salió de tu cuenta</span></span><span class="fila-monto fila-sub">${dinero(ocioEnEfectivo)}</span></li>`}
-          <li class="fila"><span class="fila-txt"><span class="fila-tit">Aún por gastar</span><span class="fila-sub">${ocioPorGastar > 0 ? `Se sumará a la tarjeta con la que pagues (lo usual: ${usual}); baja con cada gasto que registras` : 'Ya gastaste todo el presupuesto'}</span></span><span class="fila-monto">${dinero(ocioPorGastar)}</span></li>
+          ${reservaItem
+            ? html`<${Linea} item=${{ ...reservaItem, nombre: 'Aún por gastar', icono: null, monto: ocioPorGastar, contexto: `Tu presupuesto de ocio de ${mesLargo(ant)} (lo pagas en ${mesLargo(m.t)}). Lo que no gastes se queda en tu ahorro.` }} signo="" onEditar=${(x) => setEdit({ ...x, nombre: presu ? presu.nombre : 'Ocio', _mes: ant })}
+                sub=${`Presupuesto ${dinero(reservaItem.presupuesto)} − ya gastado ${dinero(reservaItem.gastado)}. Toca para cambiar el presupuesto de ${soloMes(ant)}`} />`
+            : html`<li class="fila"><span class="fila-txt"><span class="fila-tit">Aún por gastar</span><span class="fila-sub">${ocioPorGastar > 0 ? `Se sumará a la tarjeta con la que pagues (lo usual: ${usual}); baja con cada gasto que registras` : 'Ya gastaste todo el presupuesto'}</span></span><span class="fila-monto">${dinero(ocioPorGastar)}</span></li>`}
           <li><button class="enlace" onClick=${() => ir('disponible')}>Ver ocio por mes</button></li>
         <//>`}
         <li class="fila fila-total"><span class="fila-txt">Te queda</span><span class=${'fila-monto grande ' + (m.saldoInicial + m.queda < 0 ? 'neg' : '')}>${dinero(m.saldoInicial + m.queda)}</span><span class="chev-vacio"></span></li>
@@ -261,7 +327,9 @@ function MesPorMes({ config, ir, movs, editar }) {
     </section>
     <p class="muted chico">Toca un monto con ✎ para cambiarlo solo en ${mesLargo(m.t)}; los meses siguientes se recalculan solos.</p>
 
-    ${edit && html`<${EditarLinea} t=${m.t} item=${edit} onCerrar=${() => setEdit(null)} />`}
+    ${edit && html`<${EditarLinea} t=${edit._mes || m.t} item=${edit} onCerrar=${() => setEdit(null)} />`}
+    ${deuda && html`<${EditarDeuda} config=${config} deuda=${deuda} onCerrar=${() => setDeuda(null)} />`}
+    ${saldo && html`<${AjustarSaldoReal} tarjeta=${saldo.g} mesPago=${saldo.mes} onCerrar=${() => setSaldo(null)} />`}
   `;
 }
 

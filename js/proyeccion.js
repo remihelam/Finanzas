@@ -152,7 +152,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     const plan = montoFijo(f, t, esc);
     const montoPlan = val(f.id, plan);
     const ajustado = aj[f.id] != null;
-    const base = { ref: f.id, nombre: f.nombre, icono: f.icono, dia: f.dia, plan: montoPlan, ajustado };
+    const base = { ref: f.id, nombre: f.nombre, icono: f.icono, dia: f.dia, plan: montoPlan, planBase: plan, ajustado };
     const reales = gastos.filter((g) => g.categoria === f.id);
     if (reales.length) {
       for (const [k, monto] of porCuenta(reales)) {
@@ -179,7 +179,8 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
   const fijoIds = new Set(config.fijos.map((f) => f.id));
   const huerfanos = gastos.filter((g) => g.categoria !== EXTRA && !fijoIds.has(g.categoria) && !deCategoria.has(g.categoria));
   const presupuestos = config.presupuestos.map((p, n) => {
-    const montoP = val(p.id, presupuestoPlan(p, t, esc));
+    const planP = presupuestoPlan(p, t, esc);
+    const montoP = val(p.id, planP);
     const reales = gastos.filter((g) => deCategoria.get(g.categoria) === p.id || (n === 0 && huerfanos.includes(g)));
     const gastado = reales.reduce((a, g) => a + (Number(g.monto) || 0), 0);
     // Cuando el mes ya terminó, lo que no gastaste no se cobra: cuenta solo lo registrado.
@@ -195,7 +196,7 @@ function consumoMes(config, esc, t, idx, esCorte = false) {
     const otras = [...cuentas.entries()].filter(([k, real]) => k !== def && real > 0).map(([k, real]) => ({ cuenta: k, nombre: nombreDe(k), monto: real }));
     // Dos tipos de renglón: "ya cargado" (lo registrado, por cuenta o tarjeta) y "por gastar"
     // (lo que aún queda del presupuesto, que se aparta en la tarjeta habitual).
-    const comun = { ref: p.id, esPresupuesto: true, icono: p.icono, presupuestoNombre: p.nombre, habitual, plan: montoP, presupuesto: montoP, gastado, cerrado };
+    const comun = { ref: p.id, esPresupuesto: true, icono: p.icono, presupuestoNombre: p.nombre, habitual, plan: montoP, planBase: planP, presupuesto: montoP, gastado, cerrado };
     const items = [...cuentas.entries()]
       .filter(([, real]) => real > 0)
       .map(([k, real]) => ({

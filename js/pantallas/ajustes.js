@@ -167,7 +167,7 @@ export function Tarjetas({ config, movs, ir, editar: editarMovimiento }) {
 }
 
 // Anotar lo que dice tu banca que debes; desde ese momento se suman las compras nuevas con esa tarjeta.
-function AjustarSaldoReal({ tarjeta, mesPago, onCerrar }) {
+export function AjustarSaldoReal({ tarjeta, mesPago, onCerrar }) {
   const [v, setV] = useState(Math.round(tarjeta.total));
   const guardar = () => {
     editarConfig((c) => {

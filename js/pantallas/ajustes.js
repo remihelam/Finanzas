@@ -4,7 +4,7 @@ import { editarConfig, exportar, iniciarCon, movimientos as listaMovs, getState,
 import { mesDeCierreSugerido, catalogo, nombreCuenta, pendientesSugeridos, flujoDelMes, mesDeTarjetas, detalleConsumo, venceInfo, estadoTarjeta } from '../calculos.js';
 import { saldosActuales, proyectar } from '../proyeccion.js';
 import { infoSync, onSync, entrar, registrarse, salir, sincronizar, guardarCredenciales } from '../sync.js';
-import { dinero, nombreMes, MESES_LARGOS, uid, fechaCorta, hoyIso, addMonths } from '../fechas.js';
+import { dinero, nombreMes, MESES_LARGOS, uid, fechaCorta, hoyIso, addMonths, ymActual } from '../fechas.js';
 import { generarIcs } from '../recordatorios.js';
 import { explicaCorte, notaCorte } from '../modelo.js';
 
@@ -220,7 +220,7 @@ function EditarTarjeta({ config, id, onCerrar }) {
       ${deudas.length === 0 && html`<p class="muted chico">Sin deudas registradas.</p>`}
       <ul class="lista lista-compacta">
         ${deudas.map((d) => html`<li class="fila">
-          <span class=${'fila-txt ' + (d.pagada ? 'tachado' : '')}><span class="fila-tit">${d.concepto}</span><span class="fila-sub">${nombreMes(d.mes, true)}${d.pagada ? ' · pagada' : ''}</span></span>
+          <span class=${'fila-txt ' + (d.pagada ? 'tachado' : '')}><span class="fila-tit">${d.concepto}</span><span class="fila-sub">${nombreMes(d.mes, true)}${d.pagada ? ' · pagada' : d.mes < ymActual() ? ' · ese mes ya pasó, no se cuenta' : ''}</span></span>
           <span class="fila-monto">${dinero(d.monto)}</span>
           <button class="icono-btn chico" aria-label="Quitar deuda" onClick=${() => editarConfig((c) => { c.deudas = c.deudas.filter((x) => x.id !== d.id); })}>✕</button>
         </li>`)}
@@ -234,20 +234,31 @@ function EditarTarjeta({ config, id, onCerrar }) {
   <//>`;
 }
 
+// En el iPhone el selector de mes conserva el año actual: elegir "enero" en diciembre daría el enero
+// que ya pasó, y esa deuda no se vería en ningún lado. Un pago nuevo siempre es de este mes en adelante.
+export function mesDePagoFuturo(mes, desde = ymActual()) {
+  let m = mes;
+  while (m && m < desde) m = addMonths(m, 12);
+  return m;
+}
+
 function NuevaDeuda({ tarjeta }) {
   const [abierto, setAbierto] = useState(false);
   const [d, setD] = useState({ mes: hoyIso().slice(0, 7), monto: null, concepto: '' });
   if (!abierto) return html`<button class="enlace" onClick=${() => setAbierto(true)}>+ Agregar deuda o MSI a liquidar</button>`;
+  const mes = mesDePagoFuturo(d.mes);
   return html`<div class="form-mini">
+    <p class="muted chico">Para un saldo que ya traías o meses sin intereses. Una compra nueva regístrala con el botón +: así cuenta en tu ocio y en el pago de la tarjeta.</p>
     <div class="dos-col">
       <${Campo} etiqueta="Mes en que la pagas"><input type="month" value=${d.mes} onInput=${(e) => setD({ ...d, mes: e.target.value })} /><//>
       <${Campo} etiqueta="Monto"><${Num} valor=${d.monto} onCambio=${(v) => setD({ ...d, monto: v })} /><//>
     </div>
+    ${mes && html`<p class="impacto"><strong>Se suma al pago de ${nombreMes(mes, true)}</strong>${mes !== d.mes ? html`<span>${nombreMes(d.mes, true)} ya pasó; se toma como ${nombreMes(mes, true)}.</span>` : ''}</p>`}
     <${Campo} etiqueta="Concepto"><input value=${d.concepto} placeholder="Ej. MSI pantalla" onInput=${(e) => setD({ ...d, concepto: e.target.value })} /><//>
     <div class="acciones">
       <button class="btn" onClick=${() => setAbierto(false)}>Cancelar</button>
       <button class="btn btn-primario" disabled=${!d.monto || !d.mes} onClick=${() => {
-        editarConfig((c) => c.deudas.push({ id: 'd-' + uid().slice(0, 8), tarjeta, mes: d.mes, monto: d.monto, concepto: d.concepto || 'Pago' }));
+        editarConfig((c) => c.deudas.push({ id: 'd-' + uid().slice(0, 8), tarjeta, mes, monto: d.monto, concepto: d.concepto || 'Pago' }));
         setAbierto(false);
         setD({ mes: d.mes, monto: null, concepto: '' });
       }}>Guardar</button>

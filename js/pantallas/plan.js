@@ -201,7 +201,7 @@ function MesPorMes({ config, ir, movs, editar }) {
   const [edit, setEdit] = useState(null);
   const [deuda, setDeuda] = useState(null);
   const [saldo, setSaldo] = useState(null);
-  const [abiertos, setAbiertos] = useState({ cargos: true });
+  const [abiertos, setAbiertos] = useState({});
   const tira = useRef();
   useEffect(() => {
     mesElegido = t;
@@ -315,17 +315,7 @@ function MesPorMes({ config, ir, movs, editar }) {
       ${nAjustes > 0 && html`<p class="muted chico">${nAjustes} ${nAjustes === 1 ? 'monto ajustado' : 'montos ajustados'} a mano este mes.</p>`}
     </section>
 
-    <section class="tarjeta">
-      <ul class="lista">
-        <${Grupo} etiqueta=${html`Cargas a tarjeta en ${soloMes(m.t)}<span class="fila-sub">Lo pagas en ${soloMes(sigM)}</span>`} signo="" monto=${m.consumoTarjeta} abierto=${abiertos.cargos} onToggle=${() => toggle('cargos')}>
-          ${m.consumo.tarjeta.map((x) => {
-            const tj = config.tarjetas.find((k) => k.id === x.tarjeta);
-            return html`<${Linea} item=${x} signo="" onEditar=${setEdit} sub=${[tj ? tj.nombre : 'Tarjeta sin elegir', detalleConsumo(x)].filter(Boolean).join(' · ')} />`;
-          })}
-        <//>
-      </ul>
-    </section>
-    <p class="muted chico">Toca un monto con ✎ para cambiarlo solo en ${mesLargo(m.t)}; los meses siguientes se recalculan solos.</p>
+    <p class="muted chico">Toca un monto con ✎ para cambiarlo solo en ese mes; los meses siguientes se recalculan solos. Lo que cargues a tus tarjetas en ${soloMes(m.t)} (doctorado, internet, compras…) se paga en ${soloMes(sigM)}: lo ves en ${i < meses.length - 1 ? html`<button class="enlace" onClick=${() => setT(meses[i + 1].t)}>${mesLargo(sigM)} → Tarjetas</button>` : `${mesLargo(sigM)} → Tarjetas`}.</p>
 
     ${edit && html`<${EditarLinea} t=${edit._mes || m.t} item=${edit} onCerrar=${() => setEdit(null)} />`}
     ${deuda && html`<${EditarDeuda} config=${config} deuda=${deuda} onCerrar=${() => setDeuda(null)} />`}

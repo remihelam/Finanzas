@@ -2,6 +2,7 @@
 // (según el corte de la tarjeta o el mes de pago que elegiste al registrarla).
 import { html, useState, Tarjeta } from '../ui.js';
 import { catalogo } from '../calculos.js';
+import { proyectar } from '../proyeccion.js';
 import { explicaCorte } from '../modelo.js';
 import { fechaLimite } from './pagar.js';
 import { dinero, nombreMes, fechaCorta, addMonths } from '../fechas.js';
@@ -51,6 +52,14 @@ export function GastosPorTarjeta({ config, movs, t, editar, ir }) {
   const [abierta, setAbierta] = useState(null);
   const grupos = comprasDelMes(config, movs, t);
   if (!grupos.length) return null;
+  // Pago completo de cada tarjeta en cada mes (con fijos, deudas y compras de otros meses), para no
+  // confundir "lo que compraste" con "lo que vas a pagar".
+  const proy = proyectar(config, null, movs);
+  const pagoTotal = (id, mes) => {
+    const m = proy.meses.find((x) => x.t === mes);
+    const g = m && m.tarjetas.porTarjeta.find((x) => x.id === id);
+    return g ? g.total : null;
+  };
   const total = grupos.reduce((a, g) => a + g.total, 0);
   // Total por mes de pago (todas las tarjetas)
   const porMes = new Map();
@@ -64,22 +73,30 @@ export function GastosPorTarjeta({ config, movs, t, editar, ir }) {
           <button class="fila fila-btn" aria-expanded=${ab} onClick=${() => setAbierta(ab ? null : g.id)}>
             <span class="ico-circ">${g.tj ? '💳' : '💵'}</span>
             <span class="fila-txt"><span class="fila-tit">${g.nombre}</span>
-              <span class="fila-sub">${g.pagos.map((p) => `${g.pagos.length > 1 ? dinero(p.total) + ' ' : ''}${cuando(p)}`).join(' · ')}</span></span>
+              <span class="fila-sub">${g.pagos.map((p) => {
+                const total = g.tj && p.mes !== 'ya' ? pagoTotal(g.id, p.mes) : null;
+                return `${g.pagos.length > 1 ? dinero(p.total) + ' ' : ''}${cuando(p)}${total != null && Math.round(total) !== Math.round(p.total) ? ` · pago total ${dinero(total)}` : ''}`;
+              }).join(' · ')}</span></span>
             <span class="fila-monto">${dinero(g.total)}<span class="fila-sub">${g.compras.length} ${g.compras.length === 1 ? 'compra' : 'compras'}</span></span>
             <span class=${'chev-g' + (ab ? ' abierto' : '')} aria-hidden="true"></span>
           </button>
           ${ab && html`<ul class="detalle">
             ${g.tj && html`<li class="fila"><span class="fila-txt fila-sub">${explicaCorte(g.tj)}</span></li>`}
-            ${g.pagos.map((p) => html`<li class="fila-bloque">
+            ${g.pagos.map((p) => {
+              const total = g.tj && p.mes !== 'ya' ? pagoTotal(g.id, p.mes) : null;
+              const otro = total != null && Math.round(total) !== Math.round(p.total);
+              return html`<li class="fila-bloque">
               <div class="fila"><span class="fila-txt"><span class="fila-tit">${p.mes === 'ya' ? 'Pagado con débito o efectivo' : `Se paga ${p.limite ? 'el ' + fechaCorta(p.limite) : 'en ' + mesCorto(p.mes)}`}</span>
                 <span class="fila-sub">${p.conceptos.map((c) => `${c.icono} ${c.nombre} ${dinero(c.monto)}`).join(' · ')}</span></span>
                 <span class="fila-monto">${dinero(p.total)}</span></div>
+              ${otro && html`<div class="fila"><span class="fila-txt fila-sub">Tu pago completo ${p.limite ? 'del ' + fechaCorta(p.limite) : 'de ' + mesCorto(p.mes)} es <strong>${dinero(total)}</strong>: suma estas compras, tus fijos con ${g.nombre} y lo que compraste en otros meses que entra en ese corte. <button class="enlace" onClick=${() => ir('deudas')}>Ver desglose</button></span></div>`}
               <ul class="compras">
                 ${p.compras.map((k) => html`<li><button class="compra-btn" onClick=${() => { const mov = movs.find((x) => x.id === k.id); if (mov && editar) editar(mov); }}>
                   <span>${fechaCorta(k.fecha)} · ${k.c.icono} ${k.c.nombre}${k.nota ? ' · ' + k.nota : ''}</span><span class="num">${dinero(k.monto)} ✎</span>
                 </button></li>`)}
               </ul>
-            </li>`)}
+            </li>`;
+            })}
           </ul>`}
         </li>`;
       })}

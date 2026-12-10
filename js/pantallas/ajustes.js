@@ -189,8 +189,8 @@ export function AjustarSaldoReal({ tarjeta, mesPago, onCerrar }) {
   return html`<${Hoja} titulo=${`Saldo real de ${tarjeta.nombre}`} onCerrar=${onCerrar}>
     <div class="form">
       <${Campo} etiqueta=${`¿Cuánto dice tu banca que debes pagar hoy (pago de ${nombreMes(mesPago, true)})?`}><${Num} valor=${v} onCambio=${setV} /><//>
-      <p class="impacto"><strong>Desde hoy, cada gasto que registres con ${tarjeta.nombre} se suma a este monto.</strong>
-        <span>Por ejemplo, si gastas $200 mañana, verás ${dinero((Number(v) || 0) + 200)}. Lo que ya habías registrado antes queda incluido en este saldo.</span></p>
+      <p class="impacto"><strong>Desde hoy, cada compra con ${tarjeta.nombre} que entre en este pago se suma a este monto.</strong>
+        <span>Por ejemplo, si gastas $200 mañana (antes del corte), verás ${dinero((Number(v) || 0) + 200)}. Este saldo ya incluye lo que habías registrado y los fijos que ya se cobraron (doctorado, internet…), así que no se cuentan dos veces.</span></p>
       <div class="acciones">
         ${tarjeta.anclado && html`<button class="btn" onClick=${quitar}>Quitar ajuste</button>`}
         <button class="btn btn-primario" onClick=${guardar}>Guardar</button>

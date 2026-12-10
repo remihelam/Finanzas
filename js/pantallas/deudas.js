@@ -6,17 +6,21 @@ import { catalogo, estadoTarjeta } from '../calculos.js';
 import { editarMov } from '../store.js';
 import { PagarTarjeta, confirmarProgramado } from './pagar.js';
 import { notaCorte } from '../modelo.js';
-import { dinero, nombreMes, fechaCorta, addMonths } from '../fechas.js';
+import { dinero, nombreMes, fechaCorta, addMonths, hoyIso } from '../fechas.js';
+import { AjustarSaldoReal } from './ajustes.js';
 
 const soloMes = (t) => nombreMes(t, true).split(' ')[0];
 const suma = (xs) => xs.reduce((a, x) => a + (x.monto || 0), 0);
 
 // Arma, para cada mes de pago y cada tarjeta, el desglose de lo que se debe.
-// "Real" es lo que ya está cargado (saldos, deudas y compras registradas); "estimado" son
-// fijos que todavía no registras (p. ej. el doctorado del mes que corre).
-export function armarDeudas(config, proy) {
+// "Real" es lo que ya está en la tarjeta: saldos, deudas, compras registradas y los cargos
+// automáticos de fijos cuyo día ya pasó (doctorado, internet...). "Estimado" son los fijos que
+// todavía no se cobran (p. ej. los de enero, que pagas en febrero).
+export function armarDeudas(config, proy, hoy = hoyIso()) {
   const cat = catalogo(config);
   const filas = [];
+  const hoyMes = hoy.slice(0, 7);
+  const hoyDia = Number(hoy.slice(8, 10));
   for (const m of proy.meses) {
     const ant = addMonths(m.t, -1);
     for (const g of m.tarjetas.porTarjeta) {
@@ -24,6 +28,8 @@ export function armarDeudas(config, proy) {
       if (g.anclado) lineas.push({ tit: 'Saldo que anotaste de tu banca', sub: `Al ${fechaCorta(g.anclado.fecha)} · ya incluye lo que habías registrado antes`, monto: g.anclado.monto });
       for (const d of g.deudas) lineas.push({ tit: d.concepto, sub: 'Saldo que capturaste de tu estado de cuenta', monto: d.monto });
       const compras = [];
+      // Un fijo con tarjeta se cobra solo: si su día ya pasó (o es de este mes y no tiene día), ya está en la tarjeta.
+      const yaCobrado = (dia) => ant < hoyMes || (ant === hoyMes && (!dia || dia <= hoyDia));
       for (const c of g.consumo) {
         if ((c.compras || []).length) {
           for (const k of c.compras) {
@@ -31,8 +37,10 @@ export function armarDeudas(config, proy) {
             const corte = notaCorte(k.fecha, k.pagoMes);
             compras.push({ tit: `${ca.icono} ${ca.nombre}`, sub: [`Compra del ${fechaCorta(k.fecha)}`, corte, k.nota].filter(Boolean).join(' · '), monto: k.monto, movId: k.id, fecha: k.fecha });
           }
+        } else if (yaCobrado(c.dia)) {
+          lineas.push({ tit: `${c.icono || '📌'} ${c.nombre}`, sub: `Cargo automático de ${soloMes(ant)}${c.dia ? `, día ${c.dia}` : ''} · ya está en tu tarjeta`, monto: c.monto });
         } else {
-          lineas.push({ tit: `${c.icono || '📌'} ${c.nombre}`, sub: `Cargo de ${soloMes(ant)} · estimado, aún no lo registras`, monto: c.monto, estimado: true });
+          lineas.push({ tit: `${c.icono || '📌'} ${c.nombre}`, sub: `Se cobrará ${c.dia ? `el día ${c.dia} de ${soloMes(ant)}` : `en ${soloMes(ant)}`} · estimado`, monto: c.monto, estimado: true });
         }
       }
       compras.sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
@@ -59,6 +67,7 @@ export function Deudas({ config, movs, ir, editar }) {
   const [vista, setVista] = useState('mes');
   const [abierta, setAbierta] = useState(null);
   const [pagar, setPagar] = useState(null);
+  const [saldo, setSaldo] = useState(null);
   const proy = proyectar(config);
   const { filas, meses } = armarDeudas(config, proy);
   const faltaReal = filas.reduce((a, f) => a + f.faltaReal, 0);
@@ -76,7 +85,7 @@ export function Deudas({ config, movs, ir, editar }) {
   const llave = (f) => f.t + '|' + f.id;
   const toggle = (f) => setAbierta(abierta === llave(f) ? null : llave(f));
 
-  const fila = (f, titulo) => html`<${FilaDeuda} f=${f} titulo=${titulo} abierta=${abierta === llave(f)} onToggle=${() => toggle(f)} movs=${movs} editar=${editar} onPagar=${() => setPagar(f)} />`;
+  const fila = (f, titulo) => html`<${FilaDeuda} f=${f} titulo=${titulo} abierta=${abierta === llave(f)} onToggle=${() => toggle(f)} movs=${movs} editar=${editar} onPagar=${() => setPagar(f)} onSaldo=${() => setSaldo(f)} />`;
 
   return html`<div class="pantalla">
     <button class="volver" onClick=${() => ir('mas')}>‹ Más</button>
@@ -87,7 +96,7 @@ export function Deudas({ config, movs, ir, editar }) {
       <span class="muted chico">Todo lo ya cargado que falta pagar, de ${soloMes(primero)} en adelante.${programado > 0 ? ` De eso, ${dinero(programado)} ya tiene fecha programada.` : ''}</span>
       ${pagadoPrimero > 0 && html`<span class="muted chico">En ${soloMes(primero)} ya pagaste ${dinero(pagadoPrimero)} de ${dinero(totalPrimero)}.</span>`}
       ${pagadoPrimero > 0 && html`<div class="barra-pagos"><${Barra} valor=${pagadoPrimero} max=${totalPrimero} estado="bien" /></div>`}
-      ${estimado > 0 && html`<span class="muted chico">Además vienen ~${dinero(estimado)} de gastos fijos que se cargarán a tus tarjetas (estimado).</span>`}
+      ${estimado > 0 && html`<span class="muted chico">Además vienen ~${dinero(estimado)} de gastos fijos que aún no se cobran (estimado).</span>`}
     </div>
     <${Seg} etiqueta="Ver por" valor=${vista} onCambio=${(v) => { setVista(v); setAbierta(null); }} opciones=${[{ valor: 'mes', texto: 'Por mes' }, { valor: 'tarjeta', texto: 'Por tarjeta' }]} />
 
@@ -115,10 +124,11 @@ export function Deudas({ config, movs, ir, editar }) {
     ${filas.length === 0 && html`<p class="vacio">No tienes nada pendiente en tus tarjetas.</p>`}
     <p class="muted chico">Para anotar lo que dice tu banca o configurar el corte de una tarjeta, ve a <button class="enlace" onClick=${() => ir('tarjetas')}>Tarjetas</button>.</p>
     ${pagar && html`<${PagarTarjeta} config=${config} tarjeta=${pagar.g} mesPago=${pagar.t} onCerrar=${() => setPagar(null)} />`}
+    ${saldo && html`<${AjustarSaldoReal} tarjeta=${saldo.g} mesPago=${saldo.t} onCerrar=${() => setSaldo(null)} />`}
   </div>`;
 }
 
-function FilaDeuda({ f, titulo, abierta, onToggle, movs, editar, onPagar }) {
+function FilaDeuda({ f, titulo, abierta, onToggle, movs, editar, onPagar, onSaldo }) {
   const g = f.g;
   const montoDerecha = f.total > 0 && f.falta <= 0
     ? html`<span class="pagada">✓ Pagada</span>`
@@ -146,6 +156,7 @@ function FilaDeuda({ f, titulo, abierta, onToggle, movs, editar, onPagar }) {
       </li>`)}
       ${f.falta > 0 && html`<li class="fila fila-total"><span class="fila-txt">Falta pagar</span><span class="fila-monto">${dinero(f.falta)}</span></li>`}
       ${g.id && g.sinPlan > 0 && html`<li class="fila"><button class="btn btn-primario btn-ancho" onClick=${onPagar}>Pagar o programar ${g.nombre} · ${dinero(g.sinPlan)}</button></li>`}
+      ${g.id && (f.real > 0 || g.anclado) && f.falta > 0 && html`<li class="fila"><span class="fila-txt fila-sub">¿Tu banco dice otra cantidad? <button class="enlace" onClick=${onSaldo}>${g.anclado ? 'Actualizar' : 'Anotar'} lo que dice tu banco</button>; desde ahí se suman tus compras nuevas.</span></li>`}
     </ul>`}
   </li>`;
 }

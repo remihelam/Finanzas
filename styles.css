@@ -481,3 +481,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .sub-btn .num { white-space: nowrap; }
 .lapiz-mini { color: var(--tinta-3); font-size: 12px; }
 .sub-btn .pill { align-self: flex-start; margin-top: 2px; }
+.pill-ok { background: var(--bien-suave, rgba(22, 163, 74, 0.14)); color: var(--bien-tinta); }
+.sub-grupo.tj-pagada > .fila:first-child .fila-monto { color: var(--bien-tinta); }
+.fila-sub.pos, .fila-tit.pos { color: var(--bien-tinta); }
+.sub-grupo.tj-pagada .fila-sub:not(.pos), .sub-grupo.tj-pagada .compras { opacity: 0.75; }

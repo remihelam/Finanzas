@@ -46,7 +46,11 @@ export function comprasDelMes(config, movs, t) {
   }).sort((a, b) => (a.tj ? 0 : 1) - (b.tj ? 0 : 1) || b.total - a.total);
 }
 
-const cuando = (p) => (p.mes === 'ya' ? 'ya salió de tu cuenta' : p.limite ? `se paga el ${fechaCorta(p.limite)}` : `se paga en ${mesCorto(p.mes)}`);
+const cuando = (p, est) => {
+  if (p.mes === 'ya') return 'ya salió de tu cuenta';
+  if (est && est.tipo === 'pagada') return `✓ ya pagado${est.fecha ? ' el ' + fechaCorta(est.fecha) : ''}`;
+  return p.limite ? `se paga el ${fechaCorta(p.limite)}` : `se paga en ${mesCorto(p.mes)}`;
+};
 
 export function GastosPorTarjeta({ config, movs, t, editar, ir }) {
   const [abierta, setAbierta] = useState(null);
@@ -60,12 +64,29 @@ export function GastosPorTarjeta({ config, movs, t, editar, ir }) {
     const g = m && m.tarjetas.porTarjeta.find((x) => x.id === id);
     return g ? g.total : null;
   };
+  // ¿Ya pagaste la tarjeta en ese mes? (compras que entraron en un corte que ya pagaste)
+  const estado = (id, mes) => {
+    const m = proy.meses.find((x) => x.t === mes);
+    const g = m && m.tarjetas.porTarjeta.find((x) => x.id === id);
+    if (!g || !(g.total > 0)) return null;
+    const fecha = (g.pagos || []).map((p) => p.fecha).filter(Boolean).sort().pop() || null;
+    if (g.pagado >= g.total - 0.5) return { tipo: 'pagada', fecha, total: g.total };
+    if (g.pagado > 0) return { tipo: 'parcial', fecha, total: g.total, pagado: g.pagado };
+    return { tipo: 'pendiente', total: g.total };
+  };
+  const est = (g, p) => (g.tj && p.mes !== 'ya' ? estado(g.id, p.mes) : null);
   const total = grupos.reduce((a, g) => a + g.total, 0);
   // Total por mes de pago (todas las tarjetas)
   const porMes = new Map();
-  for (const g of grupos) for (const p of g.pagos) if (p.mes !== 'ya') porMes.set(p.mes, (porMes.get(p.mes) || 0) + p.total);
+  let yaPagado = 0;
+  for (const g of grupos) for (const p of g.pagos) {
+    if (p.mes === 'ya') continue;
+    const e = est(g, p);
+    if (e && e.tipo === 'pagada') yaPagado += p.total;
+    else porMes.set(p.mes, (porMes.get(p.mes) || 0) + p.total);
+  }
   return html`<${Tarjeta} titulo=${`Tus compras de ${mesCorto(t)}, por tarjeta`} accion=${html`<button class="enlace" onClick=${() => ir('deudas')}>Lo que debo</button>`}>
-    <p class="muted chico">Llevas ${dinero(total)}.${[...porMes.entries()].sort().map(([m, v]) => ` ${dinero(v)} se pagan en ${mesCorto(m)}.`).join('')}</p>
+    <p class="muted chico">Llevas ${dinero(total)}.${yaPagado > 0 ? ` ${dinero(yaPagado)} ya los pagaste (entraron en un corte que ya cubriste).` : ''}${[...porMes.entries()].sort().map(([m, v]) => ` ${dinero(v)} se pagan en ${mesCorto(m)}.`).join('')}</p>
     <ul class="lista lista-tarjetas">
       ${grupos.map((g) => {
         const ab = abierta === g.id;
@@ -74,21 +95,32 @@ export function GastosPorTarjeta({ config, movs, t, editar, ir }) {
             <span class="ico-circ">${g.tj ? '💳' : '💵'}</span>
             <span class="fila-txt"><span class="fila-tit">${g.nombre}</span>
               <span class="fila-sub">${g.pagos.map((p) => {
+                const e = est(g, p);
                 const total = g.tj && p.mes !== 'ya' ? pagoTotal(g.id, p.mes) : null;
-                return `${g.pagos.length > 1 ? dinero(p.total) + ' ' : ''}${cuando(p)}${total != null && Math.round(total) !== Math.round(p.total) ? ` · pago total ${dinero(total)}` : ''}`;
-              }).join(' · ')}</span></span>
-            <span class="fila-monto">${dinero(g.total)}<span class="fila-sub">${g.compras.length} ${g.compras.length === 1 ? 'compra' : 'compras'}</span></span>
+                const pagada = e && e.tipo === 'pagada';
+                const txt = `${g.pagos.length > 1 ? dinero(p.total) + ' ' : ''}${cuando(p, e)}${!pagada && total != null && Math.round(total) !== Math.round(p.total) ? ` · pago total ${dinero(total)}` : ''}`;
+                return html`<span class=${pagada ? 'pos' : ''}>${txt}</span>`;
+              }).reduce((acc, x, i) => (i ? [...acc, ' · ', x] : [x]), [])}</span></span>
+            <span class="fila-monto">${dinero(g.total)}<span class="fila-sub">${g.compras.length} ${g.compras.length === 1 ? 'compra' : 'compras'}</span>${(() => {
+              const pag = g.pagos.filter((p) => { const e = est(g, p); return e && e.tipo === 'pagada'; }).reduce((a, p) => a + p.total, 0);
+              return pag > 0 && pag < g.total - 0.5 ? html`<span class="fila-sub pos">${dinero(pag)} ya pagado</span>` : pag > 0 ? html`<span class="fila-sub pos">✓ pagado</span>` : '';
+            })()}</span>
             <span class=${'chev-g' + (ab ? ' abierto' : '')} aria-hidden="true"></span>
           </button>
           ${ab && html`<ul class="detalle">
             ${g.tj && html`<li class="fila"><span class="fila-txt fila-sub">${explicaCorte(g.tj)}</span></li>`}
             ${g.pagos.map((p) => {
               const total = g.tj && p.mes !== 'ya' ? pagoTotal(g.id, p.mes) : null;
-              const otro = total != null && Math.round(total) !== Math.round(p.total);
+              const e = est(g, p);
+              const otro = !(e && e.tipo === 'pagada') && total != null && Math.round(total) !== Math.round(p.total);
               return html`<li class="fila-bloque">
-              <div class="fila"><span class="fila-txt"><span class="fila-tit">${p.mes === 'ya' ? 'Pagado con débito o efectivo' : `Se paga ${p.limite ? 'el ' + fechaCorta(p.limite) : 'en ' + mesCorto(p.mes)}`}</span>
+              <div class="fila"><span class="fila-txt"><span class=${'fila-tit' + (e && e.tipo === 'pagada' ? ' pos' : '')}>${p.mes === 'ya' ? 'Pagado con débito o efectivo'
+                : e && e.tipo === 'pagada' ? `✓ Ya pagado${e.fecha ? ' el ' + fechaCorta(e.fecha) : ''}`
+                : `Se paga ${p.limite ? 'el ' + fechaCorta(p.limite) : 'en ' + mesCorto(p.mes)}`}</span>
                 <span class="fila-sub">${p.conceptos.map((c) => `${c.icono} ${c.nombre} ${dinero(c.monto)}`).join(' · ')}</span></span>
                 <span class="fila-monto">${dinero(p.total)}</span></div>
+              ${e && e.tipo === 'pagada' && html`<div class="fila"><span class="fila-txt fila-sub">Estas compras entraron en tu pago ${p.limite ? 'del ' + fechaCorta(p.limite) : 'de ' + mesCorto(p.mes)} de ${g.nombre} (${dinero(total)}), que ya hiciste. No las vuelves a pagar.</span></div>`}
+              ${e && e.tipo === 'parcial' && html`<div class="fila"><span class="fila-txt fila-sub">De tu pago ${p.limite ? 'del ' + fechaCorta(p.limite) : 'de ' + mesCorto(p.mes)} (${dinero(e.total)}) ya abonaste ${dinero(e.pagado)}; te faltan <strong>${dinero(e.total - e.pagado)}</strong>.</span></div>`}
               ${otro && html`<div class="fila"><span class="fila-txt fila-sub">Tu pago completo ${p.limite ? 'del ' + fechaCorta(p.limite) : 'de ' + mesCorto(p.mes)} es <strong>${dinero(total)}</strong>: suma estas compras, tus fijos con ${g.nombre} y lo que compraste en otros meses que entra en ese corte. <button class="enlace" onClick=${() => ir('deudas')}>Ver desglose</button></span></div>`}
               <ul class="compras">
                 ${p.compras.map((k) => html`<li><button class="compra-btn" onClick=${() => { const mov = movs.find((x) => x.id === k.id); if (mov && editar) editar(mov); }}>

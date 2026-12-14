@@ -195,6 +195,24 @@ function Grupo({ etiqueta, signo, monto, abierto, onToggle, children, clase }) {
   </li>`;
 }
 
+// Compras que entran en el pago de una tarjeta en el mes `t`, según su corte (p. ej. Amex, corte 4 y pago 10:
+// el pago de diciembre cubre del 5 nov al 4 dic).
+function rangoCorte(tj, t) {
+  if (!tj || !tj.corte) return null;
+  const cierre = tj.pago && tj.pago > tj.corte ? t : addMonths(t, -1);
+  const desde = addMonths(cierre, -1);
+  const dia = (mes, d) => { const [y, mm] = mes.split('-').map(Number); return `${Math.min(d, new Date(y, mm, 0).getDate())} ${nombreMes(mes).split(' ')[0]}`; };
+  return { desde: dia(desde, tj.corte + 1), hasta: dia(cierre, tj.corte) };
+}
+
+// Estado de pago de una tarjeta en el mes: pagada, abonada o pendiente.
+function estadoPago(g) {
+  const ultimo = (g.pagos || []).map((p) => p.fecha).filter(Boolean).sort().pop() || null;
+  if (g.total > 0 && g.pagado >= g.total - 0.5) return { tipo: 'pagada', fecha: ultimo };
+  if (g.pagado > 0) return { tipo: 'parcial', fecha: ultimo, falta: g.total - g.pagado };
+  return { tipo: 'pendiente' };
+}
+
 function MesPorMes({ config, ir, movs, editar }) {
   const proy = proyectar(config);
   const meses = proy.meses;
@@ -233,6 +251,11 @@ function MesPorMes({ config, ir, movs, editar }) {
   const tarjetasTotal = m.tarjetas.salida - ocioPorGastar;
   const usual = presu && presu.pago === 'tarjeta' ? nombreCuenta(config, presu.tarjeta) : 'tu tarjeta';
   const porTarjetaOcio = m.tarjetas.porTarjeta.map((g) => ({ nombre: g.nombre, monto: ocioDe(g) })).filter((x) => x.monto > 0);
+  const conPago = m.tarjetas.porTarjeta.filter((g) => g.total > 0);
+  const pagadas = conPago.filter((g) => estadoPago(g).tipo === 'pagada');
+  const pagadoTarjetas = conPago.reduce((a, g) => a + Math.min(g.pagado, g.total), 0);
+  const totalTarjetas = conPago.reduce((a, g) => a + g.total, 0);
+  const todasPagadas = conPago.length > 0 && pagadas.length === conPago.length;
 
   return html`
     <div class="tira" ref=${tira}>
@@ -259,15 +282,21 @@ function MesPorMes({ config, ir, movs, editar }) {
         <${Grupo} etiqueta="Sale de tu cuenta" signo="−" monto=${m.salidasDebito} abierto=${abiertos.cuenta} onToggle=${() => toggle('cuenta')}>
           ${m.consumo.debito.filter((x) => x.monto > 0 || x.editable).map((x) => html`<${Linea} item=${x} signo="−" onEditar=${setEdit} sub=${detalleConsumo(x)} />`)}
         <//>
-        <${Grupo} etiqueta=${html`Tarjetas<span class="fila-sub">Lo que pagas a cada una, con el ocio ya gastado</span>`} signo="−" monto=${tarjetasTotal} abierto=${abiertos.tarjetas} onToggle=${() => toggle('tarjetas')}>
+        <${Grupo} etiqueta=${html`Tarjetas<span class=${'fila-sub' + (todasPagadas ? ' pos' : '')}>${todasPagadas ? (m.tarjetas.pagadoAntes > 0 ? `✓ Ya las pagaste todas: ${dinero(m.tarjetas.pagadoAntes)} en ${soloMes(ant)} y ${dinero(pagadoTarjetas - m.tarjetas.pagadoAntes)} en ${soloMes(m.t)}` : `✓ Ya las pagaste todas (${dinero(pagadoTarjetas)})`) : pagadoTarjetas > 0 ? `Ya pagaste ${dinero(pagadoTarjetas)} de ${dinero(totalTarjetas)} · ${pagadas.length} de ${conPago.length} tarjetas` : 'Lo que pagas a cada una, con el ocio ya gastado'}</span>`} signo="−" monto=${tarjetasTotal} abierto=${abiertos.tarjetas} onToggle=${() => toggle('tarjetas')}>
           ${m.tarjetas.porTarjeta.map((g) => {
             const otros = g.consumo.filter((c) => !esOcio(c));
             const ocio = g.consumo.filter(esOcio);
             const compras = ocio.flatMap((c) => c.compras || []).sort((x, y) => (x.fecha < y.fecha ? 1 : -1));
             const ocioMonto = ocio.reduce((a, c) => a + c.monto, 0);
             if (!g.total && !g.anclado) return null;
-            return html`<li class="sub-grupo">
-              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${g.dia ? html`<span class="fila-sub">día ${g.dia}</span>` : ''}</span><span class="fila-monto">${dinero(g.total)}</span></div>
+            const est = estadoPago(g);
+            const tj = config.tarjetas.find((x) => x.id === g.id);
+            const rango = rangoCorte(tj, m.t);
+            const estado = est.tipo === 'pagada' ? html`<span class="fila-sub pos">✓ Pagada${est.fecha ? ' el ' + fechaCorta(est.fecha) : ''}${g.dia ? ` · vencía el día ${g.dia}` : ''}</span>`
+              : est.tipo === 'parcial' ? html`<span class="fila-sub">Pagaste ${dinero(g.pagado)}${est.fecha ? ' el ' + fechaCorta(est.fecha) : ''} · <strong>faltan ${dinero(est.falta)}</strong>${g.dia ? ` el día ${g.dia}` : ''}</span>`
+              : g.dia ? html`<span class="fila-sub">Por pagar · día ${g.dia}</span>` : html`<span class="fila-sub">Por pagar</span>`;
+            return html`<li class=${'sub-grupo' + (est.tipo === 'pagada' ? ' tj-pagada' : '')}>
+              <div class="fila"><span class="fila-txt"><strong>💳 ${g.nombre}</strong>${estado}</span><span class="fila-monto">${est.tipo === 'pagada' ? html`<span class="pill pill-ok">Pagada</span> ` : ''}${dinero(g.total)}</span></div>
               ${g.anclado && html`<${SubLinea} texto=${`Saldo real al ${fechaCorta(g.anclado.fecha)}`} monto=${g.anclado.monto} onClick=${() => setSaldo({ g, mes: m.t })} />`}
               ${g.deudas.map((d) => html`<${SubLinea} texto=${d.concepto} monto=${d.monto} onClick=${() => setDeuda(d)} />`)}
               ${otros.map((c) => {
@@ -283,7 +312,7 @@ function MesPorMes({ config, ir, movs, editar }) {
                     return html`<li><button class="compra-btn" disabled=${!mk} onClick=${() => mk && editar && editar(mk)}><span>${fechaCorta(k.fecha)}${k.nota ? ' · ' + k.nota : ''}</span><span class="num">${dinero(k.monto)}</span></button></li>`;
                   })}</ul>`}`;
               })}
-              ${ocioMonto > 0 && html`<div class="fila fila-sub"><span class="fila-txt">🎉 Ocio de ${soloMes(ant)} · ${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}</span><span>${dinero(ocioMonto)}</span></div>
+              ${ocioMonto > 0 && html`<div class="fila fila-sub"><span class="fila-txt">🎉 Ocio de ${soloMes(ant)} · ${compras.length} ${compras.length === 1 ? 'compra' : 'compras'}${rango ? html`<br /><span class="muted">Compras del ${rango.desde} al ${rango.hasta} (corte del día ${tj.corte})${est.tipo === 'pagada' ? ': ya incluidas en el pago que hiciste' : ''}</span>` : ''}</span><span>${dinero(ocioMonto)}</span></div>
               <ul class="compras">
                 ${compras.map((k) => {
                   const ca = cat.get(k.categoria) || { icono: '📦', nombre: 'Otros' };

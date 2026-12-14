@@ -14,7 +14,7 @@ import { Deudas } from './pantallas/deudas.js';
 import { Mas, Tarjetas, Ahorro, Sueldo, Fijos, Ocio, Escenarios, Recordatorios, Cuenta, Respaldo, textoSync } from './pantallas/ajustes.js';
 
 // Cambia junto con version.json y sw.js en cada publicación.
-const VERSION_APP = 'finanzas-v32';
+const VERSION_APP = 'finanzas-v33';
 
 const leerRuta = () => (location.hash || '#inicio').slice(1);
 

@@ -79,6 +79,7 @@ function Grafica({ meses, config }) {
         <strong>${nombreMes(h.t, true)}</strong>
         <span><i class="lg lg-a"></i>Ahorro ${dinero(h.general)}</span>
         <span><i class="lg lg-b"></i>Retiro ${dinero(h.retiroSaldo)}</span>
+        <span><strong>Total ${dinero(h.general + h.retiroSaldo)}</strong></span>
         <span class="muted">Flujo del mes ${dinero(h.flujo)}</span>
       </div>`}
     </div>
@@ -309,6 +310,7 @@ function MesPorMes({ config, ir, movs, editar }) {
         <${Linea} item=${m.retiro} signo="−" onEditar=${setEdit} sub=${config.ahorro.retiroPct + '% del sueldo, a tu cuenta de retiro'} />
         <li class="fila"><span class="fila-txt fila-sub">Rendimientos estimados (${proy.esc.rendimiento}% anual)</span><span class="fila-monto fila-sub">+${dinero(m.rendimiento)}</span><span class="chev-vacio"></span></li>
         <li class="fila fila-total"><span class="fila-txt">Ahorro al cierre</span><span class=${'fila-monto grande ' + (m.general < 0 ? 'neg' : 'pos')}>${dinero(m.general)}</span><span class="chev-vacio"></span></li>
+        <li class="fila"><span class="fila-txt"><span class="fila-tit">Con tu cuenta de retiro</span><span class="fila-sub">Ahorro ${dinero(m.general)} + retiro ${dinero(m.retiroSaldo)}</span></span><span class="fila-monto">${dinero(m.general + m.retiroSaldo)}</span><span class="chev-vacio"></span></li>
       </ul>
       ${ocioPorGastar > 0 && html`<p class="impacto"><strong>Si no gastas los ${dinero(ocioPorGastar)} que te quedan de ocio de ${soloMes(ant)}, cerrarías ${soloMes(m.t)} con ${dinero(m.general + ocioPorGastar)}.</strong><span>El plan supone que gastas todo tu presupuesto. Cada gasto que registras baja lo que queda por gastar; si te pasas, baja el ahorro.</span></p>`}
       ${m.general < 0 && html`<p class="nota-alerta">⚠️ Terminas ${soloMes(m.t)} en negativo. Prueba bajar el ocio o el retiro de este mes, o mover un pago a un mes con bono.</p>`}
@@ -333,7 +335,7 @@ function SieteAnios({ config, ir }) {
   const comp = Object.entries(config.escenarios).map(([k, e]) => {
     const p = proyectar(config, e);
     const u = p.meses[p.meses.length - 1];
-    return { k, nombre: e.nombre, enganche: p.hitos.enganche, final: u ? u.general : 0 };
+    return { k, nombre: e.nombre, enganche: p.hitos.enganche, final: u ? u.general : 0, total: u ? u.general + u.retiroSaldo : 0 };
   });
 
   return html`
@@ -350,6 +352,7 @@ function SieteAnios({ config, ir }) {
       <div class="hito"><span class="hito-ico">🏡</span><span class="muted">Enganche de ${dineroCorto(config.metas.enganche)}</span><strong>${proy.hitos.enganche ? mesLargo(proy.hitos.enganche) : 'No se alcanza'}</strong></div>
       <div class="hito"><span class="hito-ico">💰</span><span class="muted">Ahorro en ${config.horizonte.slice(0, 4)}</span><strong>${dinero(fin ? fin.general : 0)}</strong></div>
       <div class="hito"><span class="hito-ico">🧓</span><span class="muted">Retiro en ${config.horizonte.slice(0, 4)}</span><strong>${dinero(fin ? fin.retiroSaldo : 0)}</strong></div>
+      <div class="hito hito-ancho"><span class="hito-ico">💼</span><span class="muted">Total en ${config.horizonte.slice(0, 4)} (ahorro + retiro)</span><strong>${dinero(fin ? fin.general + fin.retiroSaldo : 0)}</strong></div>
     </div>
 
     ${proy.hitos.negativos.length > 0 &&
@@ -365,8 +368,8 @@ function SieteAnios({ config, ir }) {
 
     <${Tarjeta} titulo="Comparar escenarios">
       <table class="tabla">
-        <thead><tr><th>Escenario</th><th>Enganche listo</th><th>Ahorro ${config.horizonte.slice(0, 4)}</th></tr></thead>
-        <tbody>${comp.map((c) => html`<tr class=${c.k === config.escenario ? 'sel' : ''}><td>${c.nombre}</td><td>${c.enganche ? mesLargo(c.enganche) : '—'}</td><td class="num">${dineroCorto(c.final)}</td></tr>`)}</tbody>
+        <thead><tr><th>Escenario</th><th>Enganche</th><th>Ahorro ${config.horizonte.slice(0, 4)}</th><th>Con retiro</th></tr></thead>
+        <tbody>${comp.map((c) => html`<tr class=${c.k === config.escenario ? 'sel' : ''}><td>${c.nombre}</td><td>${c.enganche ? nombreMes(c.enganche) : '—'}</td><td class="num">${dineroCorto(c.final)}</td><td class="num"><strong>${dineroCorto(c.total)}</strong></td></tr>`)}</tbody>
       </table>
     <//>
 
@@ -374,7 +377,7 @@ function SieteAnios({ config, ir }) {
       <p class="muted chico">Toca un año para ver sus meses, y un mes para abrirlo en “Mes por mes”.</p>
       <div class="tabla-scroll">
         <table class="tabla">
-          <thead><tr><th>Año</th><th>Entra</th><th>Sale</th><th>Ahorro neto</th><th>Saldo</th></tr></thead>
+          <thead><tr><th>Año</th><th>Entra</th><th>Sale</th><th>Ahorro neto</th><th>Total</th></tr></thead>
           <tbody>
             ${anual.map((a) => html`
               <tr class="clic" onClick=${() => setAbierto(abierto === a.anio ? null : a.anio)}>
@@ -382,20 +385,20 @@ function SieteAnios({ config, ir }) {
                 <td class="num">${dineroCorto(a.ingresos)}</td>
                 <td class="num">${dineroCorto(a.salidas)}</td>
                 <td class=${'num ' + (a.flujo < 0 ? 'neg' : '')}>${dineroCorto(a.flujo)}</td>
-                <td class=${'num ' + (a.general < 0 ? 'neg' : '')}>${dineroCorto(a.general)}</td>
+                <td class=${'num ' + (a.general + a.retiroSaldo < 0 ? 'neg' : '')}><strong>${dineroCorto(a.general + a.retiroSaldo)}</strong></td>
               </tr>
               ${abierto === a.anio && proy.meses.filter((m) => m.t.startsWith(a.anio)).map((m) => html`<tr class="sub-fila clic" onClick=${() => { mesElegido = m.t; ir('meses'); }}>
                 <td>${nombreMes(m.t)}</td>
                 <td class="num">${dineroCorto(m.entra)}${m.totBonos ? ' 🎁' : ''}</td>
                 <td class="num">${dineroCorto(m.salidasDebito + m.tarjetas.salida)}</td>
                 <td class=${'num ' + (m.flujo < 0 ? 'neg' : '')}>${dineroCorto(m.flujo)}</td>
-                <td class=${'num ' + (m.general < 0 ? 'neg' : '')}>${dineroCorto(m.general)}</td>
+                <td class=${'num ' + (m.general + m.retiroSaldo < 0 ? 'neg' : '')}>${dineroCorto(m.general + m.retiroSaldo)}</td>
               </tr>`)}
             `)}
           </tbody>
         </table>
       </div>
-      <p class="muted chico">🎁 mes con bono. El ahorro neto ya descuenta tu aportación al retiro.</p>
+      <p class="muted chico">🎁 mes con bono. El ahorro neto ya descuenta tu aportación al retiro. “Total” es todo lo que tendrías al cierre: tu ahorro más tu cuenta de retiro. Tu ahorro sin retiro lo ves en cada mes, en “Mes por mes”.</p>
     <//>
   `;
 }

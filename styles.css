@@ -280,6 +280,7 @@ input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible
 .hito { background: var(--superficie); border: 1px solid var(--borde); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .hito strong { font-size: 17px; text-transform: capitalize; font-variant-numeric: tabular-nums; }
 .hito-ico { font-size: 20px; }
+.hito-ancho { grid-column: 1 / -1; }
 .viz { display: flex; flex-direction: column; gap: 8px; }
 .viz-caja { position: relative; }
 .viz svg { width: 100%; height: auto; display: block; touch-action: pan-y; }

@@ -237,7 +237,7 @@ function MesPorMes({ config, ir, movs, editar }) {
   return html`
     <div class="tira" ref=${tira}>
       ${meses.map((x) => html`<button class=${'tira-mes' + (x.t === m.t ? ' activo' : '') + (x.general < 0 ? ' neg' : '')} onClick=${() => setT(x.t)}>
-        <span>${nombreMes(x.t)}</span><strong>${dineroCorto(x.general)}</strong>
+        <span>${nombreMes(x.t)}</span><strong>${dineroCorto(x.general + x.retiroSaldo)}</strong>
       </button>`)}
     </div>
     <div class="nav-mes">
@@ -309,10 +309,10 @@ function MesPorMes({ config, ir, movs, editar }) {
         <li class="fila fila-total"><span class="fila-txt">Te queda</span><span class=${'fila-monto grande ' + (m.saldoInicial + m.queda < 0 ? 'neg' : '')}>${dinero(m.saldoInicial + m.queda)}</span><span class="chev-vacio"></span></li>
         <${Linea} item=${m.retiro} signo="−" onEditar=${setEdit} sub=${config.ahorro.retiroPct + '% del sueldo, a tu cuenta de retiro'} />
         <li class="fila"><span class="fila-txt fila-sub">Rendimientos estimados (${proy.esc.rendimiento}% anual)</span><span class="fila-monto fila-sub">+${dinero(m.rendimiento)}</span><span class="chev-vacio"></span></li>
-        <li class="fila fila-total"><span class="fila-txt">Ahorro al cierre</span><span class=${'fila-monto grande ' + (m.general < 0 ? 'neg' : 'pos')}>${dinero(m.general)}</span><span class="chev-vacio"></span></li>
-        <li class="fila"><span class="fila-txt"><span class="fila-tit">Con tu cuenta de retiro</span><span class="fila-sub">Ahorro ${dinero(m.general)} + retiro ${dinero(m.retiroSaldo)}</span></span><span class="fila-monto">${dinero(m.general + m.retiroSaldo)}</span><span class="chev-vacio"></span></li>
+        <li class="fila fila-total"><span class="fila-txt"><span class="fila-tit">Ahorro al cierre</span><span class="fila-sub">Incluye tu cuenta de retiro (${dinero(m.retiroSaldo)})</span></span><span class=${'fila-monto grande ' + (m.general + m.retiroSaldo < 0 ? 'neg' : 'pos')}>${dinero(m.general + m.retiroSaldo)}</span><span class="chev-vacio"></span></li>
+        <li class="fila"><span class="fila-txt"><span class="fila-tit">Disponible (sin retiro)</span><span class="fila-sub">Lo que puedes usar: fondo de emergencia y enganche</span></span><span class=${'fila-monto ' + (m.general < 0 ? 'neg' : '')}>${dinero(m.general)}</span><span class="chev-vacio"></span></li>
       </ul>
-      ${ocioPorGastar > 0 && html`<p class="impacto"><strong>Si no gastas los ${dinero(ocioPorGastar)} que te quedan de ocio de ${soloMes(ant)}, cerrarías ${soloMes(m.t)} con ${dinero(m.general + ocioPorGastar)}.</strong><span>El plan supone que gastas todo tu presupuesto. Cada gasto que registras baja lo que queda por gastar; si te pasas, baja el ahorro.</span></p>`}
+      ${ocioPorGastar > 0 && html`<p class="impacto"><strong>Si no gastas los ${dinero(ocioPorGastar)} que te quedan de ocio de ${soloMes(ant)}, cerrarías ${soloMes(m.t)} con ${dinero(m.general + m.retiroSaldo + ocioPorGastar)}.</strong><span>El plan supone que gastas todo tu presupuesto. Cada gasto que registras baja lo que queda por gastar; si te pasas, baja el ahorro.</span></p>`}
       ${m.general < 0 && html`<p class="nota-alerta">⚠️ Terminas ${soloMes(m.t)} en negativo. Prueba bajar el ocio o el retiro de este mes, o mover un pago a un mes con bono.</p>`}
       ${nAjustes > 0 && html`<p class="muted chico">${nAjustes} ${nAjustes === 1 ? 'monto ajustado' : 'montos ajustados'} a mano este mes.</p>`}
     </section>

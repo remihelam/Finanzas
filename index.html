@@ -5,8 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Mis finanzas</title>
   <meta name="description" content="Lo que gastas, lo que debes y cuánto vas a ahorrar, mes por mes." />
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#18211d" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#ffffff" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -16,7 +15,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
   <style>
-    :root { color-scheme: light dark; }
+    :root { color-scheme: light; }
     #app:empty::after { content: 'Abriendo…'; position: fixed; inset: 45% 0 auto; text-align: center; font: 17px system-ui, sans-serif; opacity: 0; animation: abriendo 0s 1.2s forwards; }
     @keyframes abriendo { to { opacity: .7; } }
   </style>
@@ -40,42 +39,42 @@
        Esta lista la escribe herramientas/version.mjs. -->
   <script type="importmap">
     { "imports": {
-      "./js/app.js": "./js/app.js?v=36",
-      "./js/calculos.js": "./js/calculos.js?v=36",
-      "./js/defaults.js": "./js/defaults.js?v=36",
-      "./js/fechas.js": "./js/fechas.js?v=36",
-      "./js/fusion.js": "./js/fusion.js?v=36",
-      "./js/graficas.js": "./js/graficas.js?v=36",
-      "./js/iconos.js": "./js/iconos.js?v=36",
-      "./js/modelo.js": "./js/modelo.js?v=36",
-      "./js/pantallas/ajustes.js": "./js/pantallas/ajustes.js?v=36",
-      "./js/pantallas/dinero.js": "./js/pantallas/dinero.js?v=36",
-      "./js/pantallas/gastos.js": "./js/pantallas/gastos.js?v=36",
-      "./js/pantallas/hojas.js": "./js/pantallas/hojas.js?v=36",
-      "./js/pantallas/hoy.js": "./js/pantallas/hoy.js?v=36",
-      "./js/pantallas/pagar.js": "./js/pantallas/pagar.js?v=36",
-      "./js/pantallas/pagos.js": "./js/pantallas/pagos.js?v=36",
-      "./js/pantallas/plan.js": "./js/pantallas/plan.js?v=36",
-      "./js/pantallas/registrar.js": "./js/pantallas/registrar.js?v=36",
-      "./js/pantallas/simular.js": "./js/pantallas/simular.js?v=36",
-      "./js/prefs.js": "./js/prefs.js?v=36",
-      "./js/proyeccion.js": "./js/proyeccion.js?v=36",
-      "./js/recordatorios.js": "./js/recordatorios.js?v=36",
-      "./js/resumen.js": "./js/resumen.js?v=36",
-      "./js/simulador.js": "./js/simulador.js?v=36",
-      "./js/store.js": "./js/store.js?v=36",
-      "./js/sync.js": "./js/sync.js?v=36",
-      "./js/ui.js": "./js/ui.js?v=36",
-      "./js/version.js": "./js/version.js?v=36",
-      "./vendor/preact-htm.js": "./vendor/preact-htm.js?v=36"
+      "./js/app.js": "./js/app.js?v=37",
+      "./js/calculos.js": "./js/calculos.js?v=37",
+      "./js/defaults.js": "./js/defaults.js?v=37",
+      "./js/fechas.js": "./js/fechas.js?v=37",
+      "./js/fusion.js": "./js/fusion.js?v=37",
+      "./js/graficas.js": "./js/graficas.js?v=37",
+      "./js/iconos.js": "./js/iconos.js?v=37",
+      "./js/modelo.js": "./js/modelo.js?v=37",
+      "./js/pantallas/ajustes.js": "./js/pantallas/ajustes.js?v=37",
+      "./js/pantallas/dinero.js": "./js/pantallas/dinero.js?v=37",
+      "./js/pantallas/gastos.js": "./js/pantallas/gastos.js?v=37",
+      "./js/pantallas/hojas.js": "./js/pantallas/hojas.js?v=37",
+      "./js/pantallas/hoy.js": "./js/pantallas/hoy.js?v=37",
+      "./js/pantallas/pagar.js": "./js/pantallas/pagar.js?v=37",
+      "./js/pantallas/pagos.js": "./js/pantallas/pagos.js?v=37",
+      "./js/pantallas/plan.js": "./js/pantallas/plan.js?v=37",
+      "./js/pantallas/registrar.js": "./js/pantallas/registrar.js?v=37",
+      "./js/pantallas/simular.js": "./js/pantallas/simular.js?v=37",
+      "./js/prefs.js": "./js/prefs.js?v=37",
+      "./js/proyeccion.js": "./js/proyeccion.js?v=37",
+      "./js/recordatorios.js": "./js/recordatorios.js?v=37",
+      "./js/resumen.js": "./js/resumen.js?v=37",
+      "./js/simulador.js": "./js/simulador.js?v=37",
+      "./js/store.js": "./js/store.js?v=37",
+      "./js/sync.js": "./js/sync.js?v=37",
+      "./js/ui.js": "./js/ui.js?v=37",
+      "./js/version.js": "./js/version.js?v=37",
+      "./vendor/preact-htm.js": "./vendor/preact-htm.js?v=37"
     } }
   </script>
-  <link rel="stylesheet" href="styles.css?v=36" />
+  <link rel="stylesheet" href="styles.css?v=37" />
 </head>
 <body>
   <div id="app"></div>
-  <script src="config.js?v=36"></script>
-  <script src="vendor/supabase.js?v=36"></script>
-  <script type="module" src="js/app.js?v=36"></script>
+  <script src="config.js?v=37"></script>
+  <script src="vendor/supabase.js?v=37"></script>
+  <script type="module" src="js/app.js?v=37"></script>
 </body>
 </html>

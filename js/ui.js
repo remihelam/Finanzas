@@ -57,10 +57,9 @@ export function Pantalla({ titulo, sub, tono, volver, clase, children }) {
   useLayoutEffect(() => {
     // La barra de estado del teléfono toma el color de la banda.
     const angosto = window.matchMedia('(max-width: 719px)').matches;
-    const oscuro = window.matchMedia('(prefers-color-scheme: dark)').matches;
     const cs = getComputedStyle(document.querySelector('.pantalla') || document.body);
-    const color = (angosto && tono ? cs.getPropertyValue('--campo') : cs.getPropertyValue(angosto || oscuro ? '--hoja' : '--papel')).trim();
-    if (color) document.querySelectorAll('meta[name=theme-color]').forEach((m) => m.setAttribute('content', color));
+    const color = (angosto && tono ? cs.getPropertyValue('--campo') : cs.getPropertyValue(angosto ? '--hoja' : '--papel')).trim();
+    if (color) document.querySelector('meta[name=theme-color]').setAttribute('content', color);
   }, [tono, titulo]);
   return html`<div class=${'pantalla' + (clase ? ' ' + clase : '')} data-tono=${tono || undefined}>
     <header class="cab">

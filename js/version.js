@@ -1,2 +1,2 @@
 // La escribe herramientas/version.mjs en cada publicación.
-export const VERSION_APP = 'finanzas-v36';
+export const VERSION_APP = 'finanzas-v37';

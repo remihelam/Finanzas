@@ -12,7 +12,7 @@
 }
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --papel: #f4f7f4; --hoja: #ffffff; --hundido: #e9eeea; --linea: #d7ded9; --linea2: #b9c4be;
   --tinta: #11221d; --tinta2: #45544e; --tinta3: #5d6b66;
   --jade: #03664e; --jade-f: #129673; --jade-c: #075e4a; --jade-s: #d6f3e6;
@@ -35,25 +35,6 @@
 [data-tono='bien'] { --campo: var(--jade-c); --sobre: #fff; --sobre2: rgba(255, 255, 255, .84); --sobre-l: rgba(255, 255, 255, .26); --sobre-f: rgba(255, 255, 255, .17); }
 [data-tono='ojo'] { --campo: var(--cempa-c); --sobre: #241500; --sobre2: rgba(36, 21, 0, .84); --sobre-l: rgba(36, 21, 0, .26); --sobre-f: rgba(36, 21, 0, .15); }
 [data-tono='mal'] { --campo: var(--grana-c); --sobre: #fff; --sobre2: rgba(255, 255, 255, .86); --sobre-l: rgba(255, 255, 255, .28); --sobre-f: rgba(255, 255, 255, .18); }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --papel: #0f1614; --hoja: #18211d; --hundido: #222d29; --linea: #323d39; --linea2: #4d5a55;
-    --tinta: #eaf0ed; --tinta2: #b3beb8; --tinta3: #96a29c;
-    --jade: #82dbb8; --jade-f: #41b08c; --jade-c: #06503e; --jade-s: #19392e;
-    --cempa: #fcbe54; --cempa-f: #d78c1a; --cempa-c: #5e3d08; --cempa-s: #40301a;
-    --grana: #fb909e; --grana-f: #eb506b; --grana-c: #761b32; --grana-s: #4a2229;
-    --anil: #adb9fb; --anil-f: #788ae7; --anil-s: #2b304d;
-    --boton: #eaf0ed; --boton-t: #0f1614;
-    --velo: rgba(0, 0, 0, .6);
-    --sombra: 0 12px 40px rgba(0, 0, 0, .5);
-    --riel: #2c3834; --alzado: #46534e;
-    --flecha: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3beb8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9l6.5 6.5L18.5 9'/%3E%3C/svg%3E");
-  }
-  [data-tono='bien'] { --sobre: #effcf6; --cifra: #a5efd1; }
-  [data-tono='ojo'] { --sobre: #fff4e0; --sobre2: rgba(255, 244, 224, .86); --sobre-l: rgba(255, 224, 170, .26); --sobre-f: rgba(255, 224, 170, .18); --cifra: #ffc75f; }
-  [data-tono='mal'] { --sobre: #fff1f2; --cifra: #ffbfc8; }
-}
 
 /* ---------- Base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -115,7 +96,7 @@ main { padding-bottom: calc(var(--barra) + 28px + env(safe-area-inset-bottom)); 
 /* ---------- Banda: la cifra principal ---------- */
 .banda { background: var(--campo); color: var(--sobre); padding: 6px var(--margen) 22px; overflow: hidden; }
 .banda-etq { font-size: 1.0625rem; font-weight: 560; line-height: 1.3; }
-.banda-num { color: var(--cifra, var(--sobre)); margin: 6px 0 12px; font-size: clamp(3.5rem, 18.5vw, 5.75rem); line-height: .96; font-weight: 740; font-stretch: 114%; letter-spacing: -.032em; }
+.banda-num { color: var(--sobre); margin: 6px 0 12px; font-size: clamp(3.5rem, 18.5vw, 5.75rem); line-height: .96; font-weight: 740; font-stretch: 114%; letter-spacing: -.032em; }
 .cifra { display: inline-block; white-space: nowrap; margin-left: -.03em; }
 .cifra.media { font-size: .88em; }
 .cifra.larga { font-size: .7em; }
@@ -131,7 +112,7 @@ main { padding-bottom: calc(var(--barra) + 28px + env(safe-area-inset-bottom)); 
 
 .regla { margin: 4px 0 10px; }
 .regla-barra { height: 16px; border-radius: 4px; background: var(--sobre-f); overflow: hidden; }
-.regla-barra i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--cifra, var(--sobre)); }
+.regla-barra i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--sobre); }
 .regla-dias { position: relative; height: 30px; }
 .regla-marcas i { position: absolute; top: 4px; width: 1px; height: 5px; background: var(--sobre); opacity: .45; }
 .regla-marcas i.larga { height: 9px; opacity: .8; }

@@ -1,23 +1,13 @@
 // Registrar el pago de una tarjeta: pagar ahora, adelantar, o programar pagos (por ejemplo,
-// un pago parcial hoy y el resto antes de la fecha límite para no generar intereses).
-import { html, useState, Hoja, Campo, Num, toast } from '../ui.js';
-import { agregarMov, borrarMov } from '../store.js';
-import { dinero, nombreMes, hoyIso, fechaCorta } from '../fechas.js';
-
-const soloMes = (t) => nombreMes(t, true).split(' ')[0];
+// una parte hoy y el resto antes de la fecha límite para no generar intereses).
+import { html, useState, Hoja, Campo, Num, Interruptor, toast } from '../ui.js';
+import { agregarMov, borrarMov, editarMov } from '../store.js';
+import { dinero, nombreMes, hoyIso, fechaDia, mesSolo, fechaLimite } from '../fechas.js';
 
 // Cuenta de donde normalmente salen los pagos: la de menor rendimiento (la de nómina).
 export function cuentaDePago(config) {
   const generales = config.ahorro.cuentas.filter((c) => c.destino !== 'retiro');
   return [...generales].sort((a, b) => (a.tasa || 0) - (b.tasa || 0))[0];
-}
-
-// Fecha límite (AAAA-MM-DD) de una tarjeta para el pago del mes `t`.
-export function fechaLimite(t, dia) {
-  if (!dia) return null;
-  const [y, m] = t.split('-').map(Number);
-  const d = Math.min(dia, new Date(y, m, 0).getDate());
-  return `${t}-${String(d).padStart(2, '0')}`;
 }
 
 function sumarDias(iso, n) {
@@ -56,61 +46,57 @@ export function PagarTarjeta({ config, tarjeta, mesPago, onCerrar }) {
   const guardar = () => {
     if (!n) return;
     const ids = [];
-    ids.push(agregarMov({ tipo: 'pago', monto: n, cuenta: tarjeta.id, fecha, mesPago, origen: origen || undefined, programado: esProgramado || undefined, nota: esProgramado ? `Pago programado de ${soloMes(mesPago)}` : adelantado ? `Pago adelantado de ${soloMes(mesPago)}` : undefined }));
+    ids.push(agregarMov({ tipo: 'pago', monto: n, cuenta: tarjeta.id, fecha, mesPago, origen: origen || undefined, programado: esProgramado || undefined, nota: esProgramado ? `Pago programado de ${mesSolo(mesPago)}` : adelantado ? `Pago adelantado de ${mesSolo(mesPago)}` : undefined }));
     if (resto > 0 && programarResto) {
-      ids.push(agregarMov({ tipo: 'pago', monto: resto, cuenta: tarjeta.id, fecha: fechaResto, mesPago, origen: origen || undefined, programado: true, nota: `Resto del pago de ${soloMes(mesPago)}` }));
+      ids.push(agregarMov({ tipo: 'pago', monto: resto, cuenta: tarjeta.id, fecha: fechaResto, mesPago, origen: origen || undefined, programado: true, nota: `Resto del pago de ${mesSolo(mesPago)}` }));
     }
-    const partes = [`${esProgramado ? 'Programaste' : 'Pagaste'} ${dinero(n)} de ${tarjeta.nombre}`];
-    if (resto > 0 && programarResto) partes.push(`resto ${dinero(resto)} el ${fechaCorta(fechaResto)}`);
-    else if (resto > 0) partes.push(`falta ${dinero(resto)}`);
-    toast(partes.join(' · '), { texto: 'Deshacer', fn: () => ids.forEach((id) => borrarMov(id)) });
+    let texto = `${esProgramado ? 'Programaste' : 'Pagaste'} ${dinero(n)} de ${tarjeta.nombre}.`;
+    if (resto > 0 && programarResto) texto += ` El resto, ${dinero(resto)}, queda para el ${fechaDia(fechaResto)}.`;
+    else if (resto > 0) texto += ` Faltan ${dinero(resto)}.`;
+    toast(texto, { texto: 'Deshacer', fn: () => ids.forEach((id) => borrarMov(id)) });
     onCerrar();
   };
 
-  return html`<${Hoja} titulo=${`Pagar ${tarjeta.nombre}`} onCerrar=${onCerrar}>
+  return html`<${Hoja} titulo=${`Pagar ${tarjeta.nombre}`} sub=${`Pago de ${nombreMes(mesPago, true)}${limite ? `, vence el ${fechaDia(limite)}` : ''}`} onCerrar=${onCerrar}>
     <div class="form">
-      <p class="muted">Pago de <strong>${nombreMes(mesPago, true)}</strong>: ${dinero(tarjeta.total)}${limite ? ` · fecha límite ${fechaCorta(limite)}` : ''}.
-        ${minimo ? html` Para no generar intereses: <strong>${dinero(minimo)}</strong>.` : ''}
-        ${tarjeta.pagado ? ` Ya pagaste ${dinero(tarjeta.pagado)}.` : ''}${tarjeta.programado ? ` Tienes ${dinero(tarjeta.programado)} programado.` : ''}</p>
+      ${(tarjeta.pagado > 0 || tarjeta.programado > 0 || minimo) && html`<p class="suave">Total ${dinero(tarjeta.total)}.${tarjeta.pagado ? ` Ya pagaste ${dinero(tarjeta.pagado)}.` : ''}${tarjeta.programado ? ` Tienes ${dinero(tarjeta.programado)} programado.` : ''}${minimo ? ` Para no generar intereses: ${dinero(minimo)}.` : ''}</p>`}
       <div class="dos-col">
-        <${Campo} etiqueta="Monto"><${Num} valor=${monto} onCambio=${setMonto} /><//>
-        <${Campo} etiqueta=${esProgramado ? 'Fecha (programado)' : 'Fecha del pago'}><input type="date" value=${fecha} onInput=${(e) => e.target.value && setFecha(e.target.value)} /><//>
+        <${Campo} etiqueta="Cuánto"><${Num} valor=${monto} onCambio=${setMonto} /><//>
+        <${Campo} etiqueta="Cuándo"><input type="date" value=${fecha} onInput=${(e) => e.target.value && setFecha(e.target.value)} /><//>
       </div>
-      ${esProgramado && html`<p class="muted chico">Con fecha futura queda como <strong>pago programado</strong>: no cuenta como pagado hasta que confirmes que lo hiciste.</p>`}
-      ${tarde(fecha, false) && html`<p class="nota-alerta">⚠️ Esa fecha es después de la fecha límite (${fechaCorta(limite)}). Podrías pagar intereses.</p>`}
-      ${generales.length > 0 && html`<${Campo} etiqueta="¿De qué cuenta sale?">
-        <select value=${origen} onChange=${(e) => setOrigen(e.target.value)}>
-          ${generales.map((c) => html`<option value=${c.id}>${c.nombre}</option>`)}
-        </select>
+      ${tarde(fecha, false) && html`<p class="explica ojo-f">Esa fecha es después del ${fechaDia(limite)}, tu fecha límite. Podrías pagar intereses.</p>`}
+      ${generales.length > 1 && html`<${Campo} etiqueta="De qué cuenta sale">
+        <select value=${origen} onChange=${(e) => setOrigen(e.target.value)}>${generales.map((c) => html`<option value=${c.id}>${c.nombre}</option>`)}</select>
       <//>`}
 
-      ${resto > 0 && html`<div class="bloque-resto">
-        <label class="interruptor"><input type="checkbox" checked=${programarResto} onChange=${(e) => setProgramarResto(e.target.checked)} />
-          <span><strong>Programar el resto: ${dinero(resto)}</strong><br /><span class="muted chico">Para liquidar ${tarjeta.nombre} este mes sin intereses.</span></span></label>
-        ${programarResto && html`<div class="fila-fecha">
-          ${limite && limite >= hoy && html`<button class=${'chip' + (fechaResto === limite ? ' activo' : '')} onClick=${() => setFechaResto(limite)}>Fecha límite (${fechaCorta(limite)})</button>`}
-          <button class=${'chip' + (fechaResto === mediados ? ' activo' : '')} onClick=${() => setFechaResto(mediados)}>Cuando llegue la quincena (${fechaCorta(mediados)})</button>
-        </div>`}
-        ${programarResto && html`<${Campo} etiqueta="Fecha del resto"><input type="date" value=${fechaResto} onInput=${(e) => e.target.value && setFechaResto(e.target.value)} /><//>`}
-        ${programarResto && tarde(fechaResto, true) && html`<p class="nota-alerta">⚠️ Después de la fecha límite (${fechaCorta(limite)}) podrías pagar intereses. ${minimo ? `Cubre al menos ${dinero(minimo)} antes de esa fecha.` : `Si tu estado de cuenta tiene un "pago para no generar intereses" menor, anótalo en la tarjeta.`}</p>`}
-        ${programarResto && limite && fechaResto > limite && !tarde(fechaResto, true) && html`<p class="muted chico">✓ Sin intereses: con este pago cubres antes del ${fechaCorta(limite)} lo necesario${minimo ? ` (${dinero(minimo)})` : ''}.</p>`}
+      ${resto > 0 && html`<div class="form">
+        <${Interruptor} valor=${programarResto} onCambio=${setProgramarResto}>Programar los ${dinero(resto)} que faltan<//>
+        ${programarResto && html`<div class="chips">
+          ${limite && limite >= hoy && html`<button class="chip" aria-pressed=${fechaResto === limite} onClick=${() => setFechaResto(limite)}>En la fecha límite (${fechaDia(limite)})</button>`}
+          <button class="chip" aria-pressed=${fechaResto === mediados} onClick=${() => setFechaResto(mediados)}>Con la quincena (${fechaDia(mediados)})</button>
+        </div>
+        <${Campo} etiqueta="Fecha del resto"><input type="date" value=${fechaResto} onInput=${(e) => e.target.value && setFechaResto(e.target.value)} /><//>`}
+        ${programarResto && tarde(fechaResto, true) && html`<p class="explica ojo-f">Después del ${fechaDia(limite)} podrías pagar intereses. ${minimo ? `Cubre al menos ${dinero(minimo)} antes de esa fecha.` : 'Si tu estado de cuenta trae un pago para no generar intereses menor al total, anótalo en la tarjeta.'}</p>`}
+        ${programarResto && limite && fechaResto > limite && !tarde(fechaResto, true) && html`<p class="suave chico">Con este pago cubres a tiempo lo necesario${minimo ? ` (${dinero(minimo)})` : ''}, así que no generas intereses.</p>`}
       </div>`}
 
-      <div class="impacto">
-        <strong>${esProgramado ? `Queda programado para el ${fechaCorta(fecha)}.` : adelantado ? `Pago adelantado: el dinero sale hoy de ${nombreOrigen}.` : `Pago de ${soloMes(mesPago)}.`}</strong>
+      <div class="explica">
+        <strong>${esProgramado ? `Queda programado para el ${fechaDia(fecha)}.` : `Hoy salen ${dinero(n)} de ${nombreOrigen}.`}</strong>
         <span>${resto > 0
-          ? programarResto ? `Pagas ${dinero(n)}${esProgramado ? ` el ${fechaCorta(fecha)}` : ' hoy'} y ${dinero(resto)} el ${fechaCorta(fechaResto)}: ${tarjeta.nombre} queda liquidada.` : `Te faltarán ${dinero(resto)} sin fecha de pago.`
-          : `${tarjeta.nombre} queda liquidada.`}${adelantado && !esProgramado ? ` Arrancas ${soloMes(mesPago)} con menos, pero también pagas menos: tu ahorro al cierre no cambia.` : ''}</span>
+          ? programarResto ? `Con los ${dinero(resto)} del ${fechaDia(fechaResto)}, ${tarjeta.nombre} queda liquidada.` : `Te faltarán ${dinero(resto)}, sin fecha de pago.`
+          : `${tarjeta.nombre} queda liquidada.`}${esProgramado ? ' No cuenta como pagado hasta que confirmes que lo hiciste.' : adelantado ? ` Es un pago adelantado: ${mesSolo(mesPago)} empieza con menos dinero, pero también paga menos.` : ''}</span>
       </div>
       <div class="acciones">
         <button class="btn" onClick=${onCerrar}>Cancelar</button>
-        <button class="btn btn-primario" disabled=${!(n > 0)} onClick=${guardar}>${esProgramado ? 'Programar' : 'Registrar pago'}</button>
+        <button class="btn btn-1" disabled=${!(n > 0)} onClick=${guardar}>${esProgramado ? 'Programar pago' : 'Registrar pago'}</button>
       </div>
     </div>
   <//>`;
 }
 
-// Confirmar que un pago programado ya se hizo: queda como pagado con la fecha de hoy.
-export function confirmarProgramado(editarMov, p) {
+// Un pago programado que ya se hizo: queda como pagado con la fecha de hoy.
+export function confirmarProgramado(p, nombre) {
+  const antes = { programado: true, fecha: p.fecha, confirmadoEn: undefined };
   editarMov(p.id, { programado: false, fecha: hoyIso(), confirmadoEn: Date.now() });
+  toast(`${nombre}: ${dinero(p.monto)} pagado`, { texto: 'Deshacer', fn: () => editarMov(p.id, antes) });
 }

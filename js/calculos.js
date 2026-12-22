@@ -1,7 +1,7 @@
 // Cálculos sobre lo real (movimientos registrados) comparado con el plan.
-import { flujoMes, proyectar, saldosActuales, reparto, arranque, indexarGastos, escenarioActivo, montoFijo } from './proyeccion.js';
+import { flujoMes, saldosActuales, indexarGastos, escenarioActivo, montoFijo } from './proyeccion.js';
 import { categoriasVariables, mesConsumo, EXTRA, esFijoRetirado } from './modelo.js';
-import { diasEnMes, hoyIso, ymActual, addMonths, nombreMes, dinero, fechaCorta } from './fechas.js';
+import { diasEnMes, hoyIso, ymActual, addMonths, nombreMes, dinero, fechaDia, fechaLimite, diasEntre } from './fechas.js';
 
 const suma = (xs) => xs.reduce((a, m) => a + (Number(m.monto) || 0), 0);
 
@@ -32,16 +32,6 @@ export function cuentasPago(config) {
 export function nombreCuenta(config, id) {
   const c = cuentasPago(config).find((x) => x.id === id);
   return c ? c.nombre : id || '—';
-}
-
-// Flujo de un mes: si cae dentro de la proyección, trae su saldo inicial real.
-export function flujoDelMes(config, t, proy) {
-  if (t > config.ahorro.fechaCorte) {
-    const p = proy || proyectar(config);
-    const m = p.meses.find((x) => x.t === t);
-    if (m) return m;
-  }
-  return flujoMes(config, t);
 }
 
 export function resumenMes(config, movs, t) {
@@ -98,38 +88,17 @@ function flujoPlanFijo(f, id, config, t) {
   return aj != null ? aj : montoFijo(cf, t, esc);
 }
 
-export function saldoTarjeta(config, movs, tarjetaId) {
-  const deudas = config.deudas.filter((d) => d.tarjeta === tarjetaId && !d.pagada);
-  const compras = suma(movs.filter((m) => m.tipo === 'gasto' && m.cuenta === tarjetaId));
-  const pagos = suma(movs.filter((m) => m.tipo === 'pago' && m.cuenta === tarjetaId));
-  return { deudas, deudaPlan: suma(deudas), compras, pagos, saldo: Math.max(0, suma(deudas) + compras - pagos) };
-}
-
-export function proximaFecha(dia) {
-  if (!dia) return null;
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const d = new Date(hoy.getFullYear(), hoy.getMonth(), Math.min(dia, 28));
-  if (d < hoy) d.setMonth(d.getMonth() + 1);
-  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return { iso, dias: Math.round((d - hoy) / 86400000) };
-}
-
-export function metasActuales(config) {
-  const a = arranque(config);
-  return { ...a, ...reparto(a.general, config.metas) };
-}
-
 export function registroHoy(movs) {
   const hoy = hoyIso();
   return movs.some((m) => m.fecha === hoy || (m.creado && new Date(m.creado).toISOString().slice(0, 10) === hoy));
 }
 
-// Mes cuyo cierre conviene capturar: el anterior durante los primeros 10 días, si no el actual.
-export function mesDeCierreSugerido() {
+// Mes cuyo cierre conviene capturar: el anterior si sigue abierto o si apenas van 10 días del mes; si no, el actual.
+export function mesDeCierreSugerido(config) {
   const t = ymActual();
+  const anterior = addMonths(t, -1);
   const dia = Number(hoyIso().slice(8, 10));
-  return dia <= 10 ? addMonths(t, -1) : t;
+  return config.ahorro.fechaCorte < anterior || dia <= 10 ? anterior : t;
 }
 
 // Pagos de débito y deudas de un mes que aún no se registran como pagados (sugerencia para el cierre).
@@ -159,47 +128,15 @@ export function pagoSugerido(config, catId) {
   return 'efectivo';
 }
 
-// Texto de apoyo para un concepto: registrado vs. por gastar, o "registrado" si ya lo pagaste.
-export function detalleConsumo(x) {
-  if (x.esPresupuesto && x.tipoLinea === 'cargado') {
-    const n = (x.compras || []).length;
-    return `Ya cargado: ${n} ${n === 1 ? 'compra' : 'compras'}${x.fueraDeHabitual ? ` (lo usual es ${x.habitual})` : ''}`;
-  }
-  if (x.esPresupuesto && x.tipoLinea === 'porGastar') {
-    if (x.cerrado) return x.noGastado ? `Mes cerrado: no gastaste ${dinero(x.noGastado)} (se queda en tu ahorro)` : 'Mes cerrado';
-    return `Presupuesto ${dinero(x.presupuesto)} − ya usado ${dinero(x.gastado)}`;
-  }
-  if (x.esExtra) return 'Gasto extraordinario: no sale de tu ocio';
-  if (x.registrado) return 'Pago registrado';
-  return null;
-}
-
-
-// Fecha límite de pago de una tarjeta en el mes `t` y en qué estado está.
-export function venceInfo(t, dia, falta, total) {
-  if (total > 0 && falta <= 0) return { texto: '✓ Pagada', clase: 'ok', orden: 99 };
-  if (!dia) return { texto: 'Sin fecha límite', clase: '', orden: 98 };
-  const [y, m] = t.split('-').map(Number);
-  const ultimo = new Date(y, m, 0).getDate();
-  const diaReal = Math.min(dia, ultimo);
-  const limite = new Date(y, m - 1, diaReal);
-  const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
-  const dias = Math.round((limite - hoy) / 86400000);
-  const fecha = `${diaReal} ${nombreMes(t).split(' ')[0]}`;
-  if (dias < 0) return { texto: `Venció el ${fecha}`, clase: 'vencida', orden: dias, dias };
-  if (dias === 0) return { texto: 'Vence hoy', clase: 'urgente', orden: 0, dias };
-  if (dias <= 7) return { texto: `Vence el ${fecha} · en ${dias} ${dias === 1 ? 'día' : 'días'}`, clase: 'urgente', orden: dias, dias };
-  return { texto: `Vence el ${fecha} · en ${dias} días`, clase: '', orden: dias, dias };
-}
-
-// Estado de una tarjeta en el mes `t`, tomando en cuenta lo pagado y lo programado.
+// Cómo va el pago de una tarjeta en el mes `t`, tomando en cuenta lo pagado y lo programado.
+// clase: 'ok' pagada, 'vencida', 'urgente' (una semana o menos), 'plan' (cubierta con lo programado) o ''.
 export function estadoTarjeta(t, g) {
-  const base = venceInfo(t, g.dia, g.falta, g.total);
-  if (base.clase === 'ok') return { ...base, avisos: [] };
-  const [y, m] = t.split('-').map(Number);
-  const limite = g.dia ? `${y}-${String(m).padStart(2, '0')}-${String(Math.min(g.dia, new Date(y, m, 0).getDate())).padStart(2, '0')}` : null;
+  if (g.total > 0 && g.falta <= 0) return { texto: 'Pagada', clase: 'ok', orden: 99, avisos: [] };
   const hoy = hoyIso();
+  const limite = fechaLimite(t, g.dia);
+  const dias = limite ? diasEntre(hoy, limite) : null;
+  const base = !limite ? { texto: 'Sin fecha límite', clase: '', orden: 98 }
+    : { dias, orden: dias, clase: dias < 0 ? 'vencida' : dias <= 7 ? 'urgente' : '', texto: dias < 0 ? `Venció hace ${-dias} ${dias === -1 ? 'día' : 'días'}` : dias === 0 ? 'Vence hoy' : dias === 1 ? 'Vence mañana' : `Vence en ${dias} días` };
   // Lo que queda cubierto a tiempo: lo pagado más lo programado hasta la fecha límite.
   const aTiempo = g.pagado + g.programados.filter((p) => !limite || p.fecha <= limite).reduce((a, p) => a + p.monto, 0);
   const necesario = g.minimo ? Math.min(g.minimo, g.total) : g.total;
@@ -208,29 +145,22 @@ export function estadoTarjeta(t, g) {
   const avisos = [];
   if (limite && !sinIntereses && g.programados.some((p) => p.fecha > limite)) {
     avisos.push(g.minimo
-      ? `Para no generar intereses debes cubrir ${dinero(g.minimo)} antes del ${fechaCorta(limite)}.`
-      : `Hay pagos programados después de la fecha límite (${fechaCorta(limite)}): podrías pagar intereses.`);
+      ? `Para no generar intereses cubre ${dinero(g.minimo)} a más tardar el ${fechaDia(limite)}.`
+      : `Tienes un pago programado después del ${fechaDia(limite)}, tu fecha límite. Podrías pagar intereses.`);
   }
   const sig = g.programados[0];
-  const cuandoTexto = (p) => {
-    const dias = Math.round((new Date(p.fecha + 'T00:00:00') - new Date(hoy + 'T00:00:00')) / 86400000);
-    return { dias, txt: dias < 0 ? `debió pagarse el ${fechaCorta(p.fecha)}` : dias === 0 ? 'hoy' : `el ${fechaCorta(p.fecha)}` };
-  };
+  const dSig = sig ? diasEntre(hoy, sig.fecha) : null;
   if (minimoPagado && g.falta > 0) {
     // Ya pagó lo necesario para no generar intereses: lo que sigue no es urgente.
-    if (sig) {
-      const c = cuandoTexto(sig);
-      return { texto: `Sin intereses ✓ · resto ${dinero(sig.monto)} ${c.txt}`, clase: c.dias <= 0 ? 'urgente' : 'plan', orden: c.dias, avisos };
-    }
-    return { texto: `Sin intereses ✓ · falta liquidar ${dinero(g.falta)}`, clase: 'plan', orden: 40, avisos };
+    if (sig) return { ...base, texto: `Sin intereses. ${dSig < 0 ? `El resto era para el ${fechaDia(sig.fecha)}` : `El resto, ${dSig === 0 ? 'hoy' : `el ${fechaDia(sig.fecha)}`}`}`, clase: dSig <= 0 ? 'urgente' : 'plan', orden: dSig, avisos };
+    return { ...base, texto: 'Sin intereses. Falta liquidar el resto', clase: 'plan', orden: 40, avisos };
   }
   if (sig && g.sinPlan <= 0 && sinIntereses) {
-    const c = cuandoTexto(sig);
-    return { texto: `Plan completo · siguiente: ${dinero(sig.monto)} ${c.txt}`, clase: c.dias <= 0 ? 'urgente' : 'plan', orden: c.dias, avisos };
+    const varios = g.programados.length > 1 ? `, ${g.programados.length} pagos` : '';
+    return { ...base, texto: dSig < 0 ? `Lo programaste para el ${fechaDia(sig.fecha)}` : `Programado para ${dSig === 0 ? 'hoy' : `el ${fechaDia(sig.fecha)}`}${varios}`, clase: dSig <= 0 ? 'urgente' : 'plan', orden: dSig, avisos };
   }
-  const extra = g.minimo && !minimoPagado ? ` · para no generar intereses: ${dinero(g.minimo)}` : '';
-  if (g.programado > 0 && g.sinPlan > 0) return { ...base, texto: `${base.texto}${extra} · falta programar ${dinero(g.sinPlan)}`, avisos };
-  return { ...base, texto: base.texto + extra, avisos };
+  const extra = [g.minimo && !minimoPagado ? `Con ${dinero(g.minimo)} no generas intereses` : null, g.programado > 0 && g.sinPlan > 0 ? `Falta programar ${dinero(g.sinPlan)}` : null].filter(Boolean);
+  return { ...base, texto: [base.texto, ...extra].join('. '), avisos };
 }
 
 export { saldosActuales };

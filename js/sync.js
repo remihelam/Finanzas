@@ -103,6 +103,8 @@ function traducir(msg) {
   if (/Email not confirmed/i.test(msg)) return 'Falta confirmar tu correo (revisa tu bandeja)';
   if (/already registered/i.test(msg)) return 'Ese correo ya tiene cuenta: usa "Entrar"';
   if (/Password should be/i.test(msg)) return 'La contraseña debe tener al menos 6 caracteres';
+  if (/JWT|refresh token|not authenticated/i.test(msg)) return 'Tu sesión venció. Cierra sesión y vuelve a entrar.';
+  if (/failed to fetch|load failed|networkerror|network request failed/i.test(msg)) return 'La nube no respondió. Revisa tu internet.';
   return msg;
 }
 
@@ -213,7 +215,7 @@ export async function sincronizar() {
     });
     set('listo');
   } catch (e) {
-    set('error', e.message || String(e));
+    set('error', traducir(e.message || String(e)));
   } finally {
     enCurso = false;
     if (pendiente) {

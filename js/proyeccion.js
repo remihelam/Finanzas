@@ -58,7 +58,7 @@ export function montoFijo(f, t, esc) {
 
 // Monto del presupuesto en `t`: el último "cambio programado" vigente (o el monto base),
 // ajustado con la inflación cada enero si así se configuró.
-function presupuestoPlan(p, t, esc) {
+export function presupuestoPlan(p, t, esc) {
   let monto = p.monto;
   let base = p.base;
   for (const c of (p.cambios || []).slice().sort((a, b) => (a.desde < b.desde ? -1 : 1))) {

@@ -3,7 +3,7 @@
 Vas a crear dos cuentas gratuitas:
 
 - **GitHub**: aloja la app y le da una dirección web, por ejemplo `https://tuusuario.github.io/finanzas`.
-- **Supabase**: guarda tus datos en la nube para que el iPhone y la computadora vean lo mismo.
+- **Supabase**: guarda tus datos en la nube para que tu iPhone, tu iPad y tu computadora vean lo mismo.
 
 Hazlo desde la **computadora**.
 
@@ -30,9 +30,9 @@ Hazlo desde la **computadora**.
    - **Project URL**: algo como `https://abcdxyz.supabase.co`
    - **anon public** (o *publishable*): una clave larga que empieza con `eyJ…` o `sb_publishable_…`
 
-   ⚠️ Copia **solo** la clave *anon* o *publishable*. **Nunca** compartas la *service_role* ni la *secret*.
+   Copia **solo** la clave *anon* o *publishable*. **Nunca** compartas la *service_role* ni la *secret*.
 
-   👉 **Mándame esas dos cosas por el chat.** Con ellas dejo la app conectada. La clave anon es pública por diseño: tus datos los protege tu contraseña y las reglas de seguridad que creó el paso 3.
+   **Mándame esas dos cosas por el chat.** Con ellas dejo la app conectada. La clave anon es pública por diseño: tus datos los protege tu contraseña y las reglas de seguridad que creó el paso 3.
 
 ## Paso 3. Publicar la app en GitHub
 
@@ -49,36 +49,42 @@ Hay dos opciones. La **A** es la más fácil.
 3. Entra a **Settings** y luego **Pages**. En *Branch* elige `main` y la carpeta `/ (root)`, y toca **Save**.
 4. En uno o dos minutos aparece arriba: *Your site is live at `https://tuusuario.github.io/finanzas/`*.
 
+La dirección termina con el nombre del repositorio tal como está escrito en GitHub, con sus mayúsculas y minúsculas. Si el repositorio se llama `Finanzas`, la dirección es `https://tuusuario.github.io/Finanzas/`, y con minúscula marca error 404. Si le cambias el nombre, cambia también la dirección y hay que volver a instalar el ícono en cada dispositivo.
+
 ## Paso 4. Primer uso en la computadora
 
 1. Abre la dirección de tu app.
-2. Toca **📂 Cargar mis datos iniciales** y elige el archivo `mis-datos.json` que te pasé. Trae tu sueldo, bonos, gastos fijos, tarjetas y metas.
-3. Entra a **Más**, luego **Cuenta y sincronización**. Escribe tu correo y una contraseña, toca **Crear cuenta** y después **Entrar**.
-4. Arriba a la derecha debe aparecer **● Sincronizado** en verde.
+2. Toca **Cargar un archivo con mis datos** y elige `mis-datos.json`, el archivo que te pasé. Trae tu sueldo, bonos, gastos fijos, tarjetas y metas.
+3. Entra a **Ajustes** y luego a **Cuenta y sincronización**. Escribe tu correo y una contraseña, toca **crea tu cuenta** y después **Entrar**.
+4. Abajo a la izquierda debe decir **Sincronizado**.
+5. Para tenerla como app: en Chrome toca el ícono de instalar que sale en la barra de la dirección. En Safari abre el menú **Archivo** y elige **Agregar al Dock**.
 
-## Paso 5. Instalarla en tu iPhone
+## Paso 5. Instalarla en tu iPhone y tu iPad
 
 1. Abre la dirección de la app en **Safari**. Tiene que ser Safari, no Chrome.
 2. Toca el botón **Compartir** (el cuadro con la flecha) y luego **Agregar a pantalla de inicio**. Después toca **Agregar**.
-3. Abre la app desde el ícono nuevo y toca **☁️ Ya la uso en otro dispositivo**.
+3. Abre la app desde el ícono nuevo y toca **Ya la uso en otro dispositivo**.
 4. Entra con **el mismo correo y contraseña**. Tus datos aparecen en unos segundos.
 
 ## Paso 6. Recordatorios
 
-En el iPhone, desde **Safari** (no desde el ícono instalado), entra a **Más**, luego **Recordatorios** y toca **Agregar a mi calendario**. Elige **Agregar todo**. Tendrás:
+En el iPhone, desde **Safari** (no desde el ícono instalado), entra a **Ajustes**, luego **Recordatorios** y toca **Agregar a mi calendario**. Elige **Agregar todo**. Tendrás:
 
-- Un aviso diario a las 21:30 para registrar tus gastos.
-- Un aviso el día 1 de cada mes para el cierre de saldos.
-- Un aviso dos días antes de la fecha de pago de cada tarjeta (primero anota las fechas en **Más**, en **Tarjetas y deudas**).
+- Un aviso diario a las 21:30 para registrar tus gastos. La hora se puede cambiar.
+- Un aviso el día 1 de cada mes para cerrar el mes.
+- Un aviso dos días antes de la fecha de pago de cada tarjeta. Las fechas se anotan en **Pagos**, en **Por tarjeta**.
+- Un aviso un día antes de cada gasto fijo que tenga día de pago.
 
 ---
 
 ## Uso diario (menos de 1 minuto)
 
-- **Cada noche**: toca **+**, escribe el monto, elige la categoría y elige la forma de pago. Se guarda solo.
-- **Cuando pagues la renta, la colegiatura u otro fijo**: en **Inicio**, en *Pendientes de este mes*, toca **Pagar**.
-- **Cuando pagues una tarjeta**: toca **+**, luego **Pagar tarjeta**, el monto y la tarjeta.
-- **El día 1 de cada mes**: entra a **Más**, luego **Ahorros y metas**, y anota cuánto tienes en Nu, Revolut, DiDi y tu cuenta de nómina. Toca **Guardar cierre**.
-- **Si te suben el sueldo o cambia la colegiatura**: entra a **Más** y luego a **Sueldo y bonos** o a **Gastos fijos**.
+- **Al gastar o cada noche**: toca **+**, escribe el monto, elige la categoría y con qué pagaste. Se guarda solo. En la computadora puedes usar la tecla **N**.
+- **Cuando pagues la renta u otro gasto fijo**: en **Hoy**, en *Lo que sigue*, toca **Ya lo pagué**.
+- **Cuando pagues una tarjeta**: en **Pagos**, abre la tarjeta y toca **Pagar o programar**.
+- **Cuando te caiga la quincena o un bono**: en **Hoy**, en *Lo que sigue*, toca **Ya llegó**.
+- **Al terminar el mes**: entra a **Ajustes** y luego a **Cierre de mes**, y anota cuánto tienes en cada cuenta.
+- **Si te suben el sueldo o cambia un gasto**: entra a **Ajustes** y luego a **Sueldo y bonos** o a **Gastos fijos**.
+- **Antes de una decisión grande** (otro trabajo, una compra a meses, dejar un gasto): pruébala en **Plan**, en **Simular**. Ahí nada cambia tus datos.
 
 Funciona sin internet. Lo que registres se sincroniza al volver la conexión.

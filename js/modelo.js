@@ -40,11 +40,6 @@ export function categoriasVariables(config) {
   return config.presupuestos.flatMap((p) => p.categorias.map((c) => ({ ...c, presupuesto: p.id })));
 }
 
-export function presupuestoDeCategoria(config, catId) {
-  const p = config.presupuestos.find((x) => x.categorias.some((c) => c.id === catId));
-  return p ? p.id : null;
-}
-
 // Mes al que "pertenece" un gasto para presupuesto y tarjeta.
 // Normalmente es el mes de la compra; si se paga en un mes posterior (compra después del corte),
 // cuenta como consumo del mes anterior al pago (mes vencido).

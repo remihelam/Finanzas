@@ -4,7 +4,7 @@
 //   y nunca se mezclan los de dos versiones.
 // - index.html sí se pide a la red, para recibir versiones nuevas. Si tarda, se abre la copia guardada.
 // VERSION y MODULOS los escribe herramientas/version.mjs.
-const VERSION = 'finanzas-v35';
+const VERSION = 'finanzas-v36';
 const ESPERA = 1500;
 const MODULOS = [
   'js/app.js',

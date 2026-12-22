@@ -23,6 +23,7 @@
   --velo: rgba(9, 20, 16, .48);
   --sombra: 0 12px 40px rgba(9, 30, 22, .18);
   --riel: #dfe6e1; --alzado: #ffffff;
+  --flecha: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2345544e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9l6.5 6.5L18.5 9'/%3E%3C/svg%3E");
 
   --campo: var(--hoja); --sobre: var(--tinta); --sobre2: var(--tinta2); --sobre-l: var(--linea); --sobre-f: var(--hundido);
 
@@ -47,6 +48,7 @@
     --velo: rgba(0, 0, 0, .6);
     --sombra: 0 12px 40px rgba(0, 0, 0, .5);
     --riel: #2c3834; --alzado: #46534e;
+    --flecha: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3beb8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 9l6.5 6.5L18.5 9'/%3E%3C/svg%3E");
   }
   [data-tono='bien'] { --sobre: #effcf6; --cifra: #a5efd1; }
   [data-tono='ojo'] { --sobre: #fff4e0; --sobre2: rgba(255, 244, 224, .86); --sobre-l: rgba(255, 224, 170, .26); --sobre-f: rgba(255, 224, 170, .18); --cifra: #ffc75f; }
@@ -61,6 +63,7 @@ body.con-hoja { overflow: hidden; }
 h1, h2, h3, h4, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1, h2, h3, h4 { line-height: 1.2; text-wrap: balance; }
+p { text-wrap: pretty; }
 h3 { font-size: var(--t1); font-weight: 680; }
 h4 { font-size: var(--t1); font-weight: 640; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
@@ -183,6 +186,7 @@ main { padding-bottom: calc(var(--barra) + 28px + env(safe-area-inset-bottom)); 
 .f-sub { display: block; margin-top: 1px; font-size: var(--t0); line-height: 1.35; color: var(--tinta2); }
 .f-monto { flex: none; text-align: right; font-weight: 640; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .f-monto .f-sub { font-weight: 420; }
+.f-monto > .estado { display: flex; }
 .f-chev { color: var(--tinta3); margin-left: -4px; }
 .pleg.abierto > .fila .f-chev { transform: rotate(180deg); }
 .pleg-cuerpo { padding: 0 0 14px; }
@@ -279,6 +283,10 @@ label.btn:focus-within { outline: 3px solid var(--anil-f); outline-offset: 2px; 
 .chip small { font-weight: 420; opacity: .85; }
 input, select, textarea { font-size: 1rem; color: var(--tinta); }
 :where(input:not([type=checkbox]):not([type=range]), select, textarea) { width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1.5px solid var(--linea2); border-radius: var(--r); background: var(--hoja); }
+/* Listas y fechas se ven igual en todos los dispositivos; Safari les pone su propio aspecto. */
+select { appearance: none; -webkit-appearance: none; padding-right: 38px; text-overflow: ellipsis; background-image: var(--flecha); background-repeat: no-repeat; background-position: right 12px center; background-size: 18px; }
+input[type=date], input[type=month] { appearance: none; -webkit-appearance: none; }
+::-webkit-date-and-time-value { min-height: 1.45em; text-align: left; }
 input:focus, select:focus { outline: 3px solid var(--anil-f); outline-offset: 0; border-color: transparent; }
 input::placeholder { color: var(--tinta3); opacity: 1; }
 input[type=number] { font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }

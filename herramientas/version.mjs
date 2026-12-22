@@ -1,13 +1,14 @@
 // Prepara una publicación: pone el número de versión en todos los archivos que lo llevan
 // y actualiza la lista de archivos de la app en index.html y sw.js.
-// Uso: node herramientas/version.mjs 35     (sin número solo actualiza las listas)
+// Uso: node herramientas/version.mjs        sube un número
+//      node herramientas/version.mjs 40     pone ese número
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const leer = (f) => readFileSync(join(raiz, f), 'utf8');
-const n = process.argv[2] || /v(\d+)/.exec(leer('version.json'))[1];
+const n = process.argv[2] || String(Number(/v(\d+)/.exec(leer('version.json'))[1]) + 1);
 if (!/^\d+$/.test(n)) throw new Error(`"${n}" no es un número de versión`);
 
 // Los módulos salen de seguir los import a partir de js/app.js.

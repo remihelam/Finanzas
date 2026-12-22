@@ -2,7 +2,7 @@
 import { html, useState, Pantalla, Seccion, Hoja, Campo, Num, Seg, Interruptor, Icono, Emoji, toast } from '../ui.js';
 import { proyectar, escenarioActivo, sueldoPlan, montoFijo, presupuestoPlan } from '../proyeccion.js';
 import { resumenMes } from '../calculos.js';
-import { congelarAntes } from '../simulador.js';
+import { cambiarSueldo, mesesParciales } from '../simulador.js';
 import { editarConfig } from '../store.js';
 import { EditarPresupuesto } from './hojas.js';
 import { dinero, nombreMes, mesSolo, mayus, MESES_LARGOS, uid, ymActual, addMonths, rangoMeses } from '../fechas.js';
@@ -120,18 +120,22 @@ export function Sueldo({ config }) {
 function EditarSueldo({ config, neto, proy, onCerrar }) {
   const hoy = ymActual();
   const [v, setV] = useState(Math.round(neto));
-  const [desde, setDesde] = useState(hoy);
+  // Si el sueldo de este mes ya te llegó completo, lo normal es que el nuevo empiece el que sigue.
+  const [desde, setDesde] = useState(() => {
+    const m = proy.meses.find((x) => x.t === hoy);
+    const ya = m ? m.recibidos.filter((x) => x.categoria === 'i-sueldo').reduce((a, x) => a + x.monto, 0) : 0;
+    return ya > 0 && ya >= m.sueldo.monto - 1 ? addMonths(hoy, 1) : hoy;
+  });
   const [mes, setMes] = useState(config.sueldo.mesAumento || 1);
   const cambio = Math.round(n0(v)) !== Math.round(neto);
+  // Meses en que solo te llega una parte: se avisa en cuánto quedan.
+  const parciales = cambio && v > 0 ? Object.keys(mesesParciales(proy, desde)) : [];
+  const nuevo = structuredClone(config);
+  if (parciales.length) cambiarSueldo(nuevo, proy, desde, n0(v));
   const guardar = () => {
     const antes = { sueldo: config.sueldo, ajustes: config.ajustes };
     editarConfig((c) => {
-      if (cambio) {
-        if (desde > hoy) congelarAntes(c, proy, desde);
-        // De ahí en adelante manda el sueldo nuevo, aunque hubieras cambiado algún mes a mano.
-        for (const t of Object.keys(c.ajustes || {})) if (t >= desde) delete c.ajustes[t].sueldo;
-        c.sueldo = { ...c.sueldo, neto: n0(v), base: desde };
-      }
+      if (cambio) cambiarSueldo(c, proy, desde, n0(v));
       c.sueldo.mesAumento = Number(mes);
     });
     toast(cambio ? `Tu sueldo: ${dinero(v)} desde ${nombreMes(desde, true)}` : 'Cambios guardados', { texto: 'Deshacer', fn: () => editarConfig((c) => { c.sueldo = antes.sueldo; c.ajustes = antes.ajustes; }) });
@@ -140,6 +144,7 @@ function EditarSueldo({ config, neto, proy, onCerrar }) {
   return html`<${Hoja} titulo="Tu sueldo" onCerrar=${onCerrar}><div class="form">
     <${Campo} etiqueta="Sueldo neto al mes" ayuda=${v > 0 ? `Son ${dinero(v / 2)} por quincena.` : null}><${Num} valor=${v} min="0" onCambio=${setV} /><//>
     ${cambio && html`<${Campo} etiqueta="Desde" ayuda=${desde > hoy ? 'Los meses anteriores conservan tu sueldo de ahora.' : null}><input type="month" min=${hoy} value=${desde} onInput=${(e) => e.target.value && setDesde(mayor(e.target.value, hoy))} /><//>`}
+    ${parciales.map((t) => html`<p class="explica" key=${t}>En ${nombreMes(t, true)} solo te llega una parte del sueldo. Pasa de ${dinero(config.ajustes[t].sueldo)} a ${dinero(nuevo.ajustes[t].sueldo)}.</p>`)}
     <${Campo} etiqueta="Mes en que te suben el sueldo" ayuda="Cuánto sube depende del escenario."><select value=${mes} onChange=${(e) => setMes(e.target.value)}>${MESES_OPC}</select><//>
     ${cambio && html`<p class="explica">Para comparar antes de cambiarlo, pruébalo en <a href="#simular" onClick=${onCerrar}>Simular</a>. Ahí no se guarda nada en tu plan.</p>`}
     <${Botones} listo=${v > 0} onGuardar=${guardar} />

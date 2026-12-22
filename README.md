@@ -44,13 +44,13 @@ Sirve la carpeta con cualquier servidor estático, por ejemplo con `npx serve .`
 
 ## Publicar una versión
 
-Antes de subir cualquier cambio, aunque sea solo en `config.js`, corre este comando con el número que sigue:
+Antes de subir cualquier cambio, aunque sea solo en `config.js`, corre:
 
 ```bash
-node herramientas/version.mjs 35
+node herramientas/version.mjs
 ```
 
-Escribe la versión en `js/version.js`, `version.json`, `sw.js` e `index.html`, y actualiza la lista de archivos de la app. Sin ese paso los dispositivos siguen usando la copia que ya tienen.
+Sube el número de versión en `js/version.js`, `version.json`, `sw.js` e `index.html`, y actualiza la lista de archivos de la app. Sin ese paso los dispositivos siguen usando la copia que ya tienen.
 
 Cada archivo se pide con su versión (`js/ui.js?v=34`) y `sw.js` guarda la versión completa en el dispositivo. Por eso la app abre rápido aunque la señal sea mala y nunca mezcla archivos de dos versiones. Si la versión nueva no llega completa, `index.html` abre la última copia guardada.
 

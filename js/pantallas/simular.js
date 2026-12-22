@@ -2,7 +2,7 @@
 import { html, useState, useEffect, Pantalla, Banda, Tira, Seccion, Plegable, Campo, Num, Interruptor } from '../ui.js';
 import { proyectar } from '../proyeccion.js';
 import { totalMes } from '../resumen.js';
-import { configSimulada, hayCambios, valoresActuales } from '../simulador.js';
+import { configSimulada, hayCambios, valoresActuales, mesesParciales } from '../simulador.js';
 import { Lineas } from '../graficas.js';
 import { pref, guardarPref } from '../prefs.js';
 import { VistaPlan, anioDeInteres } from './plan.js';
@@ -35,6 +35,8 @@ export function Simular({ config, ir, ruta, param }) {
   const activo = hayCambios(s);
   const sim = activo ? proyectar(configSimulada(config, { ...s, desde: M }, plan)) : plan;
   const act = valoresActuales(config, plan, M);
+  // Meses en que solo llega una parte del sueldo: se dice cuánto cuenta, para que la suma no sorprenda.
+  const partes = s.sueldo != null ? Object.keys(mesesParciales(plan, M)).map((t) => ` En ${nombreMes(t, true)} entra solo una parte, como en tu plan: ${dinero(sim.meses.find((m) => m.t === t).sueldo.monto)}.`) : [];
   const anios = [...new Set(meses.map((m) => m.t.slice(0, 4)))].map((y) => {
     const k = meses.map((m) => m.t.slice(0, 4)).lastIndexOf(y);
     return { y, plan: totalMes(meses[k]), sim: totalMes(sim.meses[k]) };
@@ -65,7 +67,7 @@ export function Simular({ config, ir, ruta, param }) {
 
             <div><h3 class="sub-tit">Lo que entra</h3>
               <div class="form" style="margin-top:14px">
-                <${Campo} etiqueta="Sueldo neto al mes" ayuda=${`En tu plan son ${dinero(act.sueldo)}.`}><${Num} valor=${s.sueldo} min="0" placeholder=${miles(act.sueldo)} onCambio=${(v) => poner('sueldo', v)} /><//>
+                <${Campo} etiqueta="Sueldo neto al mes" ayuda=${`En tu plan son ${dinero(act.sueldo)}.${partes.join('')}`}><${Num} valor=${s.sueldo} min="0" placeholder=${miles(act.sueldo)} onCambio=${(v) => poner('sueldo', v)} /><//>
                 ${s.sueldo != null && act.aumento > 0 && html`<${Interruptor} valor=${s.aumento !== false} onCambio=${(v) => poner('aumento', v)}>Sube ${act.aumento}% cada ${MESES_LARGOS[act.mesAumento - 1]}, como en tu plan<//>`}
               </div>
               ${act.bonos.length > 0 && html`<ul class="lista" style="margin-top:10px">${act.bonos.map((b) => {

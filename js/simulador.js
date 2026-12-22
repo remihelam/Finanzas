@@ -5,12 +5,37 @@ import { escenarioActivo, sueldoPlan, montoFijo } from './proyeccion.js';
 
 const n = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
 
-// Deja escritos el sueldo y los bonos que ya tenías en los meses anteriores a `M`, para que un sueldo
-// nuevo no los cambie.
-export function congelarAntes(c, proy, M) {
+// Meses desde `M` en los que solo te llega una parte del sueldo (una quincena, por ejemplo) porque así los
+// dejaste a mano. La parte se mide contra los meses de alrededor. Devuelve { mes: fracción }.
+export function mesesParciales(proy, M) {
+  const ms = proy.meses;
+  return Object.fromEntries(ms.flatMap((m, i) => {
+    if (m.t < M || !m.sueldo.ajustado) return [];
+    const cerca = ms.slice(Math.max(0, i - 3), i + 4).map((x) => x.sueldo.monto).sort((a, b) => a - b);
+    const normal = cerca[Math.floor(cerca.length / 2)];
+    return m.sueldo.monto < normal * 0.9 ? [[m.t, m.sueldo.monto / normal]] : [];
+  }));
+}
+
+// Pone un sueldo nuevo desde el mes `M` en la configuración `c`.
+// - Lo anterior a M queda escrito como estaba, también los bonos que se calculan por días de sueldo.
+// - Desde M manda el sueldo nuevo, aunque hubieras cambiado algún mes a mano.
+// - Los meses en que solo te llega una parte conservan esa proporción.
+// `proy`: la proyección antes del cambio. `fijo`: sin el aumento de cada año.
+export function cambiarSueldo(c, proy, M, monto, fijo = false) {
+  const partes = mesesParciales(proy, M);
+  const ajustar = (t, cambios) => {
+    const a = Object.fromEntries(Object.entries({ ...(c.ajustes[t] || {}), ...cambios }).filter(([, v]) => v !== undefined));
+    if (Object.keys(a).length) c.ajustes[t] = a;
+    else delete c.ajustes[t];
+  };
   c.ajustes = c.ajustes || {};
-  for (const m of proy.meses.filter((x) => x.t < M)) {
-    c.ajustes[m.t] = { ...(c.ajustes[m.t] || {}), sueldo: m.sueldo.monto, ...Object.fromEntries(m.bonos.map((b) => [b.id, b.monto])) };
+  for (const m of proy.meses.filter((x) => x.t < M)) ajustar(m.t, { sueldo: m.sueldo.monto, ...Object.fromEntries(m.bonos.map((b) => [b.id, b.monto])) });
+  c.sueldo = { ...c.sueldo, neto: monto, base: M };
+  const esc = escenarioActivo(c);
+  for (const t of rangoMeses(M, c.horizonte)) {
+    const completo = fijo ? monto : sueldoPlan(c, esc, t);
+    ajustar(t, { sueldo: partes[t] != null ? Math.round(completo * partes[t]) : fijo ? monto : undefined });
   }
 }
 
@@ -31,15 +56,7 @@ export function configSimulada(config, s, proy) {
   const quitarAjuste = (t, id) => { if (c.ajustes[t]) delete c.ajustes[t][id]; };
 
   const sueldo = n(s.sueldo);
-  if (sueldo != null) {
-    // Un sueldo nuevo cambia también los bonos que se calculan por días: lo anterior a M se congela.
-    congelarAntes(c, proy, M);
-    c.sueldo = { ...c.sueldo, neto: sueldo, base: M };
-    for (const t of despues) {
-      if (s.aumento === false) ponerAjuste(t, 'sueldo', sueldo);
-      else quitarAjuste(t, 'sueldo');
-    }
-  }
+  if (sueldo != null) cambiarSueldo(c, proy, M, sueldo, s.aumento === false);
 
   for (const [id, v] of Object.entries(s.bonos || {})) {
     const monto = n(v);
